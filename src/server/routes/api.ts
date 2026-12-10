@@ -1,6 +1,6 @@
 // ─── BRG REST API Router Index ───
 import { Router } from 'express';
-import { db, type Incident, type CitizenReport, type CAPAlert } from '../database/db';
+import { db, type Incident, type CAPAlert } from '../database/db';
 import { fetchLiveWeather, MONITORED_REGIONS } from '../services/weatherService';
 import { fetchLiveEarthquakes } from '../services/earthquakeService';
 import { evaluateRisk } from '../services/riskEngine';
@@ -371,30 +371,11 @@ apiRouter.get('/citizen/reports', (req, res) => {
   res.json({ status: 'success', total: db.citizenReports.length, data: db.citizenReports });
 });
 
-apiRouter.post('/citizen/reports', (req, res) => {
-  const body = req.body;
-  const newReport: CitizenReport = {
-    id: `CIT-${Math.floor(1000 + Math.random() * 9000)}`,
-    type: body.type || 'flood',
-    severity: body.severity || 'high',
-    title: body.title || 'Citizen Emergency Report',
-    description: body.description || '',
-    location: body.location || {
-      state: 'Andhra Pradesh',
-      district: 'Visakhapatnam',
-      area: 'Reported Area',
-      coordinates: { lat: 17.6868 + (Math.random() - 0.5) * 0.05, lng: 83.2185 + (Math.random() - 0.5) * 0.05 },
-    },
-    contact: body.contact,
-    status: 'NEW',
-    reportedAt: new Date().toISOString(),
-    upvotes: 1,
-  };
-
-  db.citizenReports.unshift(newReport);
-  broadcastEvent('citizen_report:created', newReport);
-
-  res.status(201).json({ status: 'success', trackingId: newReport.id, data: newReport });
+apiRouter.post('/citizen/reports', (_req, res) => {
+  res.status(503).json({
+    status: 'error',
+    message: 'Emergency report submission is unavailable. No report was received. Call 112 or your local emergency services.',
+  });
 });
 
 apiRouter.patch('/citizen/reports/:id/verify', (req, res) => {
