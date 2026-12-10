@@ -32,12 +32,8 @@ async function startServer() {
     // Vite Dev Server middleware mode
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      // The hosted preview proxy does not forward Vite's development HMR
-      // WebSocket, so allowing Vite to inject its client causes repeated
-      // "WebSocket closed without opened" errors. The app still reloads when
-      // the preview server restarts, and the application WebSocket remains
-      // available at /ws.
-      server: { middlewareMode: true, host: HOST, port: PORT, hmr: false },
+      // Middleware mode needs the parent HTTP server to handle HMR upgrades.
+      server: { middlewareMode: true, ws: { server } },
       appType: 'spa',
     });
     // Register the application socket after Vite has installed its HMR upgrade
