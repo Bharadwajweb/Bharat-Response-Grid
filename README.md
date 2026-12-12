@@ -86,7 +86,7 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 | :--- | :--- | :--- |
 | `/` | **Command Overview** | Centerpiece tactical map, live incident queue, agency readiness, active CAP banners |
 | `/decision-support` | **Decision Intelligence** | Core research engine: hazard kinematics, safe vectors, evacuation corridors, explainable reasoning |
-| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement |
+| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: district boundary drill-down, hazard geometries, map-click spatial queries, response assets, and road-network route validation |
 | `/weather` | **Weather Intelligence** | Live Open-Meteo telemetry (temp, gusts, rain, hourly/7-day forecast) across 9 Indian hubs |
 | `/earthquakes` | **Earthquake Observations** | Live USGS seismographic feed (magnitudes, depths, epicenters). *Notice: No prediction claimed* |
 | `/simulation` | **Threat Simulation** | Scenario modeling (Cyclone, Flood, Landslide, Fire) with impact zones and timeline |
@@ -106,6 +106,13 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 - **Backend**: Express & Node.js 22 full-stack integration (`server.ts`) with WebSocket (`ws`), plus Python FastAPI modular architecture (`backend/`).
 - **Database**: PostgreSQL schema specification + high-performance In-Memory Repository with persistence.
 - **External Feeds**: Open-Meteo API, USGS Global Seismographic Network, OpenStreetMap Cartography.
+
+### Advanced GIS endpoints and data limitations
+
+- `GET /api/gis/query?lat=<latitude>&lng=<longitude>&radiusKm=<0.1-100>` searches nearby incidents, shelters, reported road segments, and hazard impact buffers using spherical distance and point-to-segment calculations.
+- `GET /api/gis/district-boundaries?state=<state>&district=<district>` requests a district polygon from geoBoundaries ADM2 GeoJSON. District-center catalogs are not polygon boundaries; unavailable or ambiguous external data is reported rather than fabricated.
+- `POST /api/routes/recommend` retains the risk-aware model output and attempts to replace each path with validated driving geometry from OSRM/OpenStreetMap. Invalid, out-of-area, poorly snapped, or unavailable routes remain model-estimated and are marked with warnings.
+- Public geoBoundaries and OSRM endpoints require outbound network access and provide no emergency-service SLA. Road geometry checks do not confirm real-time passability; hazard and closure intersections are advisories. All routing requires on-the-ground confirmation and must not be treated as a safety guarantee.
 
 ---
 

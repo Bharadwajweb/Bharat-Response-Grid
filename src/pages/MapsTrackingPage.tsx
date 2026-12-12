@@ -4,10 +4,12 @@ import {
   TileLayer,
   CircleMarker,
   Circle,
+  GeoJSON as GeoJSONLayer,
   Marker,
   Popup,
   Polyline,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -205,6 +207,18 @@ const MapController: React.FC<{ mapRef: React.MutableRefObject<L.Map | null> }> 
   return null;
 };
 
+const SpatialQueryMapListener: React.FC<{
+  enabled: boolean;
+  onQuery: (coordinate: [number, number]) => void;
+}> = ({ enabled, onQuery }) => {
+  useMapEvents({
+    click: (event) => {
+      if (enabled) onQuery([event.latlng.lat, event.latlng.lng]);
+    },
+  });
+  return null;
+};
+
 type SelectionType =
   | 'incident'
   | 'shelter'
@@ -241,6 +255,16 @@ export const MapsTrackingPage: React.FC = () => {
   const [evacuationRoutes, setEvacuationRoutes] = useState<any[]>([]);
   const [liveWeather, setLiveWeather] = useState<any>(null);
   const [liveEarthquakes, setLiveEarthquakes] = useState<any[]>([]);
+  const [districtBoundary, setDistrictBoundary] = useState<any>(null);
+  const [boundaryStatus, setBoundaryStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  const [boundaryError, setBoundaryError] = useState('');
+  const [boundarySource, setBoundarySource] = useState('');
+  const [queryMode, setQueryMode] = useState(false);
+  const [spatialQuery, setSpatialQuery] = useState<any>(null);
+  const [spatialQueryStatus, setSpatialQueryStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  const [spatialQueryError, setSpatialQueryError] = useState('');
+  const [routingStatus, setRoutingStatus] = useState<'idle' | 'loading' | 'validated' | 'partial' | 'unavailable' | 'error'>('idle');
+  const [routingNotice, setRoutingNotice] = useState('');
 
   const [selection, setSelection] = useState<Selection | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -263,9 +287,12 @@ export const MapsTrackingPage: React.FC = () => {
   }, [allStatesAndUTs, currentUser?.commandLevel, currentUser?.stateAssigned]);
   const statesAndUTs = permittedStatesAndUTs;
   const selectedState = statesAndUTs.find((state) => state.code === selectedStateCode);
+  const selectedStateName = selectedState?.name;
   const districtsForSelectedState = useMemo(() => selectedState
     ? getDistrictsForState(selectedState.code).filter((district) => !currentUser?.districtAssigned || currentUser.commandLevel !== 'district' || district.name.toLowerCase() === currentUser.districtAssigned.toLowerCase())
     : [], [selectedState, currentUser?.commandLevel, currentUser?.districtAssigned]);
+  const selectedDistrict = districtsForSelectedState.find((district) => district.id === selectedDistrictId);
+  const selectedDistrictName = selectedDistrict?.name;
   const geographyCoverage = useMemo(() => getGeographyCoverageSummary(), []);
   const geographyCoveragePercent = Math.round((geographyCoverage.loadedDistricts / geographyCoverage.officialDistricts) * 100);
 
@@ -330,6 +357,7 @@ export const MapsTrackingPage: React.FC = () => {
     roads: true,
     infrastructure: true,
     safeZones: true,
+    districtBoundary: true,
   });
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -337,6 +365,59 @@ export const MapsTrackingPage: React.FC = () => {
 
   const toggleLayer = (key: keyof typeof layerGroups) =>
     setLayerGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  useEffect(() => {
+    if (!selectedStateName || !selectedDistrictName) {
+      setDistrictBoundary(null);
+      setBoundaryStatus('idle');
+      setBoundaryError('');
+      setBoundarySource('');
+      return;
+    }
+
+    const controller = new AbortController();
+    const params = new URLSearchParams({ state: selectedStateName, district: selectedDistrictName });
+    setBoundaryStatus('loading');
+    setBoundaryError('');
+    fetch(`/api/gis/district-boundaries?${params}`, { signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || `Boundary request failed (${response.status})`);
+        return payload;
+      })
+      .then((payload) => {
+        setDistrictBoundary(payload.data);
+        setBoundarySource(payload.source);
+        setBoundaryStatus('loaded');
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') return;
+        setDistrictBoundary(null);
+        setBoundaryStatus('error');
+        setBoundaryError(error instanceof Error ? error.message : 'District boundary request failed');
+      });
+    return () => controller.abort();
+  }, [selectedDistrictName, selectedDistrictId, selectedStateCode, selectedStateName]);
+
+  const querySpatialFeatures = useCallback(async (coordinate: [number, number]) => {
+    setSpatialQueryStatus('loading');
+    setSpatialQueryError('');
+    const params = new URLSearchParams({
+      lat: String(coordinate[0]),
+      lng: String(coordinate[1]),
+      radiusKm: '10',
+    });
+    try {
+      const response = await fetch(`/api/gis/query?${params}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || `Spatial query failed (${response.status})`);
+      setSpatialQuery(payload);
+      setSpatialQueryStatus('loaded');
+    } catch (error) {
+      setSpatialQueryStatus('error');
+      setSpatialQueryError(error instanceof Error ? error.message : 'Spatial query failed');
+    }
+  }, []);
 
   // ─── Fetch Master GIS Feed from Backend API ───
   const fetchGISData = useCallback(async (showLoading = false) => {
@@ -528,6 +609,47 @@ export const MapsTrackingPage: React.FC = () => {
     }).filter((incident) => incident.status !== 'resolved' && incident.status !== 'closed');
   }, [incidents, incidentSearch, incidentStatus, incidentSeverity, currentUser, selectedState, selectedDistrictId, districtsForSelectedState]);
 
+  const calculateRoadRoutes = useCallback(async () => {
+    setRoutingStatus('loading');
+    setRoutingNotice('');
+    const originIncident = activeIncidents[0];
+    const origin: [number, number] = originIncident
+      ? [originIncident.location.coordinates.lat, originIncident.location.coordinates.lng]
+      : [17.72, 83.31];
+    const hazard = hazards[0];
+    const hazardCenter: [number, number] = hazard
+      ? [hazard.latitude, hazard.longitude]
+      : origin;
+    try {
+      const response = await fetch('/api/routes/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          origin,
+          originLabel: originIncident?.title || 'Map-selected response origin',
+          hazardCenter,
+          hazardRadiusKm: hazard?.impactRadiusKm ?? 5,
+          hazardTrajectoryBearingDeg: hazard?.trajectoryBearingDeg ?? 315,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || `Route request failed (${response.status})`);
+      const routes = [payload.data.recommended, ...payload.data.alternatives];
+      setEvacuationRoutes(routes.map((route: any) => ({
+        ...route,
+        isRecommended: route.type === 'RECOMMENDED',
+        status: route.networkValidated ? 'clear' : 'caution',
+        reason: route.networkWarning ? `${route.reason} ${route.networkWarning}` : route.reason,
+      })));
+      const status = payload.data.networkRouting?.status || 'unavailable';
+      setRoutingStatus(status);
+      setRoutingNotice(payload.data.networkRouting?.notice || 'Routes returned without road-network validation.');
+    } catch (error) {
+      setRoutingStatus('error');
+      setRoutingNotice(error instanceof Error ? error.message : 'Road-network route request failed');
+    }
+  }, [activeIncidents, hazards]);
+
   const exportFilteredIncidents = useCallback(() => {
     const rows = [['id', 'title', 'state', 'district', 'area', 'severity', 'status']];
     activeIncidents.forEach((incident) => rows.push([
@@ -637,6 +759,40 @@ export const MapsTrackingPage: React.FC = () => {
               <div className="rounded bg-cyan-500/10 px-1 py-1.5"><p className="text-sm font-black text-cyan-300">{activeIncidents.length}</p><p className="text-[9px] text-slate-500">Showing</p></div>
             </div>
             {!loadingInitialData && activeIncidents.length === 0 && <p className="mt-2 rounded border border-dashed border-white/10 px-2 py-2 text-[10px] text-slate-500">No incidents match these filters.</p>}
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setQueryMode((enabled) => !enabled);
+                  setSpatialQueryStatus('idle');
+                  setSpatialQuery(null);
+                }}
+                aria-pressed={queryMode}
+                className={`rounded border px-2 py-1.5 text-[10px] font-semibold transition-colors ${queryMode ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+              >
+                {queryMode ? 'Click map to query' : 'Spatial query (10 km)'}
+              </button>
+              <button
+                type="button"
+                onClick={calculateRoadRoutes}
+                disabled={routingStatus === 'loading'}
+                className="rounded border border-emerald-400/30 px-2 py-1.5 text-[10px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-400/10 disabled:cursor-wait disabled:opacity-60"
+              >
+                {routingStatus === 'loading' ? 'Routing…' : 'Validate road routes'}
+              </button>
+            </div>
+            {spatialQueryStatus === 'loaded' && spatialQuery && (
+              <p className="mt-1 text-[10px] text-cyan-200" role="status">
+                10 km query: {spatialQuery.total} nearby features ({spatialQuery.data.incidents.length} incidents, {spatialQuery.data.shelters.length} shelters, {spatialQuery.data.roads.length} roads, {spatialQuery.data.hazards.length} hazards).
+              </p>
+            )}
+            {spatialQueryStatus === 'loading' && <p className="mt-1 text-[10px] text-cyan-200" role="status">Querying spatial layers…</p>}
+            {spatialQueryError && <p className="mt-1 text-[10px] text-rose-300" role="alert">{spatialQueryError}</p>}
+            {routingStatus !== 'idle' && routingStatus !== 'loading' && (
+              <p className={`mt-1 text-[10px] ${routingStatus === 'validated' ? 'text-emerald-300' : 'text-amber-300'}`} role="status">
+                Road network {routingStatus}: {routingNotice}
+              </p>
+            )}
           </div>
 
           {/* Group 1: Intelligence Layers */}
@@ -866,6 +1022,25 @@ export const MapsTrackingPage: React.FC = () => {
               </span>
               <span className="font-mono text-[11px]">{safeZones.length}</span>
             </button>
+            <button
+              onClick={() => toggleLayer('districtBoundary')}
+              disabled={!selectedDistrictId}
+              className={`w-full flex items-center justify-between px-2 py-1 rounded text-xs transition-colors ${
+                layerGroups.districtBoundary
+                  ? 'bg-cyan-500/15 text-cyan-300 font-semibold border border-cyan-500/25'
+                  : 'text-slate-400 hover:bg-white/5'
+              } disabled:cursor-not-allowed disabled:opacity-40`}
+              title={selectedDistrict ? `Show ${selectedDistrict.name} district boundary` : 'Select a district to load its boundary'}
+            >
+              <span className="flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-sm border border-cyan-300" />
+                <span>District boundary</span>
+              </span>
+              <span className="font-mono text-[10px]">{boundaryStatus}</span>
+            </button>
+            {boundaryStatus === 'loading' && <p className="px-2 text-[10px] text-cyan-200">Loading verified district geometry…</p>}
+            {boundaryStatus === 'loaded' && <p className="px-2 text-[10px] text-slate-400">Source: {boundarySource}</p>}
+            {boundaryError && <p className="px-2 text-[10px] text-amber-300" role="alert">{boundaryError}</p>}
           </div>
 
           {/* Base Map Switcher */}
@@ -967,6 +1142,7 @@ export const MapsTrackingPage: React.FC = () => {
           <CurrentLocationMarker />
           {/* Map Instance Reference Tracker */}
           <MapController mapRef={mapInstanceRef} />
+          <SpatialQueryMapListener enabled={queryMode} onQuery={querySpatialFeatures} />
 
           {/* Floating In-Map Controls: All India Reset, Regional Focus, Zoom In/Out, Fullscreen */}
           <InMapControls
@@ -1007,6 +1183,38 @@ export const MapsTrackingPage: React.FC = () => {
             />
           )}
 
+          {layerGroups.districtBoundary && boundaryStatus === 'loaded' && districtBoundary && (
+            <GeoJSONLayer
+              key={`${selectedStateCode}:${selectedDistrictId}`}
+              data={districtBoundary}
+              style={() => ({
+                color: '#22D3EE',
+                weight: 2,
+                opacity: 0.95,
+                fillColor: '#0891B2',
+                fillOpacity: 0.08,
+                dashArray: '5, 5',
+              })}
+            />
+          )}
+
+          {spatialQuery?.center && (
+            <>
+              <Circle
+                center={spatialQuery.center}
+                radius={spatialQuery.radiusKm * 1000}
+                pathOptions={{ color: '#22D3EE', weight: 1, dashArray: '4, 6', fillOpacity: 0.03 }}
+              />
+              <CircleMarker
+                center={spatialQuery.center}
+                radius={5}
+                pathOptions={{ color: '#67E8F9', fillColor: '#0891B2', fillOpacity: 1 }}
+              >
+                <Popup>Spatial query center · {spatialQuery.radiusKm} km radius</Popup>
+              </CircleMarker>
+            </>
+          )}
+
           {/* ─── Layer 1: Lower-Risk Safe Zones (High Ground) ─── */}
           {layerGroups.safeZones &&
             safeZones.map((sz) => (
@@ -1043,44 +1251,51 @@ export const MapsTrackingPage: React.FC = () => {
 
           {/* ─── Layer 2: Hazard Buffers & Impact Polygons ─── */}
           {layerGroups.hazards &&
-            hazards.map((haz) => (
-              <Circle
-                key={haz.id}
-                center={[haz.latitude, haz.longitude]}
-                radius={haz.impactRadiusKm * 1000}
-                pathOptions={{
-                  color: haz.severity === 'critical' ? '#EF4444' : '#F97316',
-                  fillColor: haz.severity === 'critical' ? '#EF4444' : '#F97316',
-                  fillOpacity: 0.12,
-                  weight: 2,
-                  dashArray: '6, 6',
-                }}
-                eventHandlers={{
-                  click: () => setSelection({ type: 'hazard', item: haz }),
-                }}
-              >
-                <Popup>
-                  <div className="p-1 min-w-[220px]">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
-                        {haz.category} · {haz.severity}
-                      </span>
-                      {haz.isSimulation && (
-                        <span className="text-[9px] px-1 bg-amber-500/20 text-amber-300 rounded font-bold">
-                          SIMULATION
+            hazards.map((haz) => {
+              const isPolygon = ['Polygon', 'MultiPolygon'].includes(haz.geometry?.type) &&
+                Array.isArray(haz.geometry.coordinates);
+              const color = haz.severity === 'critical' ? '#EF4444' : '#F97316';
+              if (isPolygon) {
+                return (
+                  <GeoJSONLayer
+                    key={haz.id}
+                    data={{ type: 'Feature', properties: {}, geometry: haz.geometry } as GeoJSON.Feature}
+                    style={() => ({ color, fillColor: color, fillOpacity: 0.12, weight: 2, dashArray: '6, 6' })}
+                    eventHandlers={{ click: () => setSelection({ type: 'hazard', item: haz }) }}
+                  />
+                );
+              }
+              return (
+                <Circle
+                  key={haz.id}
+                  center={[haz.latitude, haz.longitude]}
+                  radius={haz.impactRadiusKm * 1000}
+                  pathOptions={{ color, fillColor: color, fillOpacity: 0.12, weight: 2, dashArray: '6, 6' }}
+                  eventHandlers={{ click: () => setSelection({ type: 'hazard', item: haz }) }}
+                >
+                  <Popup>
+                    <div className="p-1 min-w-[220px]">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
+                          {haz.category} · {haz.severity}
                         </span>
-                      )}
+                        {haz.isSimulation && (
+                          <span className="text-[9px] px-1 bg-amber-500/20 text-amber-300 rounded font-bold">
+                            SIMULATION
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-100 mb-1">{haz.title}</h4>
+                      <p className="text-[11px] text-slate-300 leading-snug">{haz.description}</p>
+                      <div className="mt-2 text-[10px] text-slate-400 font-mono space-y-0.5">
+                        <p>Impact Buffer: {haz.impactRadiusKm} km</p>
+                        {haz.windSpeedKmh && <p>Wind Gusts: {haz.windSpeedKmh} km/h</p>}
+                      </div>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-100 mb-1">{haz.title}</h4>
-                    <p className="text-[11px] text-slate-300 leading-snug">{haz.description}</p>
-                    <div className="mt-2 text-[10px] text-slate-400 font-mono space-y-0.5">
-                      <p>Impact Buffer: {haz.impactRadiusKm} km</p>
-                      {haz.windSpeedKmh && <p>Wind Gusts: {haz.windSpeedKmh} km/h</p>}
-                    </div>
-                  </div>
-                </Popup>
-              </Circle>
-            ))}
+                  </Popup>
+                </Circle>
+              );
+            })}
 
           {/* ─── Layer 3: Blocked & Caution Roads Network ─── */}
           {layerGroups.roads &&

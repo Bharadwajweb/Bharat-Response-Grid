@@ -27,6 +27,9 @@ export interface RouteOption {
   reason: string;
   warnings: string[];
   mode: 'VEHICULAR' | 'PEDESTRIAN' | 'AMPHIBIOUS';
+  networkValidated?: boolean;
+  networkProvider?: string;
+  networkWarning?: string;
 }
 
 export interface RoutingRequest {
