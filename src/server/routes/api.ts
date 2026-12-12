@@ -7,6 +7,9 @@ import { fetchLiveEarthquakes } from '../services/earthquakeService';
 import { evaluateRisk } from '../services/riskEngine';
 import { computeDecisionIntelligence } from '../services/decisionEngine';
 import { generateRiskAwareRoutes } from '../services/routingEngine';
+import { fetchDistrictBoundary } from '../services/districtBoundaryService';
+import { routeOptionsOnRoadNetwork } from '../services/roadNetworkService';
+import { isValidCoordinate, queryNearbyFeatures } from '../services/spatialService';
 import { runResearchBenchmark, PRESET_BENCHMARK_SCENARIOS } from '../services/researchService';
 import { broadcastEvent } from '../websocket/wsHandler';
 import { INCIDENT_SEVERITIES, INCIDENT_STATUSES, validateIncident } from '../../data/incidentValidation';
@@ -85,8 +88,8 @@ const handleSystemStatus = async (req: any, res: any) => {
         lastFetch: new Date().toISOString(),
       },
       routingEngine: {
-        status: 'CONNECTED',
-        algorithm: 'Dynamic Risk-Weighted Dijkstra & Lateral Hazard Avoidance',
+        status: 'DEGRADED',
+        algorithm: 'Risk-weighted shelter scoring with on-demand OSRM road geometry validation',
       },
     },
     dataSources: [
@@ -104,10 +107,24 @@ const handleSystemStatus = async (req: any, res: any) => {
         notice: 'Real-time earthquake observations only. Earthquakes cannot be predicted.',
       },
       {
-        name: 'OpenStreetMap Cartography & Road Network',
-        purpose: 'Base layer tiles and spatial road connectivity for evacuation routing',
+        name: 'OpenStreetMap Cartography',
+        purpose: 'Map tiles and geographic reference data',
         license: 'ODbL (OpenStreetMap contributors)',
         status: 'CONNECTED',
+      },
+      {
+        name: 'OSRM Public Routing Service',
+        purpose: 'On-demand driving route geometry and distance/time estimates from OpenStreetMap',
+        license: 'OpenStreetMap data (ODbL)',
+        status: 'DEGRADED',
+        notice: 'Public service is best-effort; route responses are validated and model-estimated routes remain available as warned fallbacks.',
+      },
+      {
+        name: 'geoBoundaries ADM2',
+        purpose: 'On-demand India district polygon boundaries',
+        license: 'CC BY 4.0',
+        status: 'DEGRADED',
+        notice: 'District polygons are fetched on demand; provider availability and naming coverage vary.',
       },
       {
         name: 'Bharat Response Grid Internal PostGIS/In-Memory Relational Engine',
@@ -371,13 +388,31 @@ apiRouter.post('/risk/analyze', (req, res) => {
 });
 
 // ─── 8. Evacuation Routes Endpoint ───
-apiRouter.post('/routes/recommend', (req, res) => {
+apiRouter.post('/routes/recommend', async (req, res) => {
+  const isCoordinate = (value: unknown) =>
+    Array.isArray(value) &&
+    value.length === 2 &&
+    isValidCoordinate(value);
+  for (const field of ['origin', 'hazardCenter']) {
+    if (req.body[field] !== undefined && !isCoordinate(req.body[field])) {
+      return res.status(400).json({ status: 'error', message: `${field} must be a valid [latitude, longitude] coordinate` });
+    }
+  }
+  if (req.body.hazardRadiusKm !== undefined &&
+    (!Number.isFinite(req.body.hazardRadiusKm) || req.body.hazardRadiusKm < 0 || req.body.hazardRadiusKm > 500)) {
+    return res.status(400).json({ status: 'error', message: 'hazardRadiusKm must be between 0 and 500' });
+  }
+  if (req.body.hazardTrajectoryBearingDeg !== undefined &&
+    (!Number.isFinite(req.body.hazardTrajectoryBearingDeg) || req.body.hazardTrajectoryBearingDeg < 0 || req.body.hazardTrajectoryBearingDeg > 360)) {
+    return res.status(400).json({ status: 'error', message: 'hazardTrajectoryBearingDeg must be between 0 and 360' });
+  }
+
   const result = generateRiskAwareRoutes({
     origin: req.body.origin || [17.72, 83.31],
     originLabel: req.body.originLabel || 'Evacuation Point',
     hazardCenter: req.body.hazardCenter || [17.85, 83.45],
-    hazardRadiusKm: req.body.hazardRadiusKm || 45,
-    hazardTrajectoryBearingDeg: req.body.hazardTrajectoryBearingDeg || 315,
+    hazardRadiusKm: req.body.hazardRadiusKm ?? 45,
+    hazardTrajectoryBearingDeg: req.body.hazardTrajectoryBearingDeg ?? 315,
     candidateShelters: db.shelters.map((s) => ({
       id: s.id,
       name: s.name,
@@ -387,7 +422,27 @@ apiRouter.post('/routes/recommend', (req, res) => {
     })),
   });
 
-  res.json({ status: 'success', data: result });
+  const network = await routeOptionsOnRoadNetwork(
+    [result.recommended, ...result.alternatives],
+    db.hazards,
+    db.roads,
+  );
+  const [recommended, ...alternatives] = network.routes;
+  res.json({
+    status: 'success',
+    data: {
+      ...result,
+      recommended,
+      alternatives,
+      networkRouting: {
+        provider: network.provider,
+        status: network.status,
+        notice: network.status === 'validated'
+          ? 'Road geometry and endpoints were validated against the routing response; current hazards and road reports remain operational advisories.'
+          : 'One or more routes could not be validated against the road network. Model-estimated paths are shown with a warning.',
+      },
+    },
+  });
 });
 
 // ─── 9. Shelters Endpoints ───
@@ -766,6 +821,54 @@ apiRouter.get('/gis/districts', (req, res) => {
     datasetStatus: state.datasetStatus,
     datasetIncompleteNotice: state.datasetIncompleteNotice,
     data: districts,
+  });
+});
+
+apiRouter.get('/gis/district-boundaries', async (req, res) => {
+  const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+  const district = typeof req.query.district === 'string' ? req.query.district.trim() : '';
+  if (!state || !district || state.length > 100 || district.length > 100) {
+    return res.status(400).json({ status: 'error', message: 'state and district are required (maximum 100 characters each)' });
+  }
+  try {
+    const boundary = await fetchDistrictBoundary(state, district);
+    return res.json({
+      status: 'success',
+      source: boundary.source,
+      datasetStatus: 'VERIFIED_BOUNDARY',
+      data: { type: 'FeatureCollection', features: [boundary.feature] },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Boundary provider request failed';
+    return res.status(502).json({ status: 'error', message: `District boundary unavailable: ${message}` });
+  }
+});
+
+apiRouter.get('/gis/query', (req, res) => {
+  if (typeof req.query.lat !== 'string' || !req.query.lat.trim() ||
+    typeof req.query.lng !== 'string' || !req.query.lng.trim()) {
+    return res.status(400).json({ status: 'error', message: 'lat and lng query parameters are required' });
+  }
+  const latitude = Number(req.query.lat);
+  const longitude = Number(req.query.lng);
+  const radiusKm = req.query.radiusKm === undefined ? 10 : Number(req.query.radiusKm);
+  const center: [number, number] = [latitude, longitude];
+  if (!isValidCoordinate(center) || !Number.isFinite(radiusKm) || radiusKm < 0.1 || radiusKm > 100) {
+    return res.status(400).json({ status: 'error', message: 'Provide valid lat/lng coordinates and radiusKm between 0.1 and 100' });
+  }
+  const results = queryNearbyFeatures(center, radiusKm, {
+    incidents: db.incidents,
+    shelters: db.shelters,
+    roads: db.roads,
+    hazards: db.hazards,
+  });
+  return res.json({
+    status: 'success',
+    center,
+    radiusKm,
+    data: results,
+    total: Object.values(results).reduce((sum, items) => sum + items.length, 0),
+    method: 'Haversine radius and point-to-road-segment distance',
   });
 });
 
