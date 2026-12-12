@@ -42,9 +42,6 @@ export function setupWebSocket(server: Server): WebSocketServer {
         // Handle heartbeat ping
         if (data.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
-        } else if (data.event) {
-          // Re-broadcast custom events to other clients
-          broadcastEvent(data.event, data.payload, ws);
         }
       } catch (err) {
         console.error('[WebSocket message parse error]', err);

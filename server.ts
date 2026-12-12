@@ -1,27 +1,17 @@
 // ─── BRG Command Gateway Full-Stack Server Entry Point ───
 import express from 'express';
-import cors from 'cors';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { apiRouter } from './src/server/routes/api';
+import { app } from './src/server/app';
 import { setupWebSocket } from './src/server/websocket/wsHandler';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function startServer() {
-  const app = express();
   const PORT = parseInt(process.env.PORT || '3000', 10);
   const HOST = '0.0.0.0';
-
-  // Middlewares
-  const allowedOrigin = process.env.CORS_ORIGIN;
-  app.use(cors({ origin: allowedOrigin || true, credentials: Boolean(allowedOrigin) }));
-  app.use(express.json({ limit: '256kb' }));
-
-  // Mount API router
-  app.use('/api', apiRouter);
 
   // Create HTTP server
   const server = http.createServer(app);

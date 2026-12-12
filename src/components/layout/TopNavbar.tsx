@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/appStore';
+import { authClient } from '../../utils/auth-client';
+import { mutate } from 'swr';
 import { UserAvatar } from '../ui/Overlay';
 import { Badge } from '../ui/Badge';
 import { JURISDICTION_PRESETS } from '../../data/mockData';
@@ -275,7 +277,7 @@ export const TopNavbar: React.FC = () => {
                     </button>
                   ))}
                   <div className="border-t border-white/8 mt-1 pt-1">
-                    <button onClick={() => { useAppStore.getState().logout(); navigate('/login'); setUserMenuOpen(false); }}
+                    <button onClick={async () => { const result = await authClient.signOut(); if (!result.error) { await mutate('/api/secure/me', null, { revalidate: false }); useAppStore.getState().logout(); navigate('/login'); setUserMenuOpen(false); } }}
                       className="w-full flex items-center gap-2 px-3 py-2 rounded text-xs text-red-400 hover:text-red-300 hover:bg-red-500/8 transition-colors">
                       <LogOut size={14} />
                       Sign Out

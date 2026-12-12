@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../store/appStore';
 import { UserAvatar } from '../ui/Overlay';
+import { authClient } from '../../utils/auth-client';
+import { mutate } from 'swr';
 
 interface NavSection {
   title: string;
@@ -250,7 +252,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({ collapsed, onClose }) =
               </div>
             </div>
             <button
-              onClick={() => { logout(); navigate('/login'); }}
+              onClick={async () => { const result = await authClient.signOut(); if (!result.error) { await mutate('/api/secure/me', null, { revalidate: false }); logout(); navigate('/login'); } }}
               aria-label="Logout"
               title="Sign Out"
               className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors flex-shrink-0"

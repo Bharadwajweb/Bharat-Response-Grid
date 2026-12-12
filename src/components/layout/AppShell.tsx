@@ -26,6 +26,7 @@ export const AppShell: React.FC = () => {
       {/* Main content area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <TopNavbar />
+        <div role="status" className="bg-amber-100 px-4 py-2 text-sm text-slate-950">Simulation interface: dashboard data and actions are not connected to live emergency operations.</div>
         <main
           className="flex-1 overflow-y-auto overflow-x-hidden"
           id="main-content"

@@ -17,16 +17,6 @@ export async function getSystemStatus() {
   return res.json();
 }
 
-export async function loginUser(email: string, role?: string) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, role }),
-  });
-  if (!res.ok) throw new Error('Authentication failed');
-  return res.json();
-}
-
 export async function fetchLiveWeatherApi(regionKey: string = 'visakhapatnam'): Promise<{
   current: WeatherData;
   hourly: { time: string[]; temperature: number[]; rainfall: number[]; windSpeed: number[] };

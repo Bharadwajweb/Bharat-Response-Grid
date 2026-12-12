@@ -15,7 +15,7 @@ export const EarthquakeIntelligencePage: React.FC = () => {
   const [minMagnitude, setMinMagnitude] = useState<number>(2.5);
   const [events, setEvents] = useState<EarthquakeEvent[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [source, setSource] = useState<'LIVE' | 'CACHED' | 'OFFLINE'>('LIVE');
+  const [source, setSource] = useState<'LIVE' | 'CACHED' | 'OFFLINE'>('OFFLINE');
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [selectedEvent, setSelectedEvent] = useState<EarthquakeEvent | null>(null);
   const [disclaimerText, setDisclaimerText] = useState<string>('');
@@ -28,11 +28,12 @@ export const EarthquakeIntelligencePage: React.FC = () => {
       setSource(res.source);
       setLastUpdated(res.lastUpdated);
       setDisclaimerText(res.disclaimer);
-      if (res.events.length > 0) {
-        setSelectedEvent((prev) => prev ?? res.events[0]);
-      }
+      setSelectedEvent((prev) => res.events.find((event) => event.id === prev?.id) ?? res.events[0] ?? null);
     } catch (err) {
       console.error('Failed to load earthquakes', err);
+      setEvents([]);
+      setSelectedEvent(null);
+      setLastUpdated('');
       setSource('OFFLINE');
     } finally {
       setLoading(false);
@@ -48,14 +49,15 @@ export const EarthquakeIntelligencePage: React.FC = () => {
         setSource(res.source);
         setLastUpdated(res.lastUpdated);
         setDisclaimerText(res.disclaimer);
-        if (res.events.length > 0) {
-          setSelectedEvent((prev) => prev ?? res.events[0]);
-        }
+        setSelectedEvent((prev) => res.events.find((event) => event.id === prev?.id) ?? res.events[0] ?? null);
         setLoading(false);
       })
       .catch((err) => {
         console.error('Failed to load earthquakes', err);
         if (active) {
+          setEvents([]);
+          setSelectedEvent(null);
+          setLastUpdated('');
           setSource('OFFLINE');
           setLoading(false);
         }

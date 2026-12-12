@@ -17,17 +17,21 @@ const handleSystemStatus = async (req: any, res: any) => {
   const t0 = Date.now();
   let weatherStatus: 'CONNECTED' | 'DEGRADED' | 'OFFLINE' = 'CONNECTED';
   let earthquakeStatus: 'CONNECTED' | 'DEGRADED' | 'OFFLINE' = 'CONNECTED';
+  let weatherLastFetch: string | null = null;
+  let earthquakeLastFetch: string | null = null;
 
   try {
     const w = await fetchLiveWeather('visakhapatnam');
-    weatherStatus = w.source === 'LIVE' ? 'CONNECTED' : w.source === 'CACHED' ? 'DEGRADED' : 'OFFLINE';
+    weatherStatus = w.provenance.freshness === 'fresh' ? 'CONNECTED' : 'DEGRADED';
+    weatherLastFetch = w.provenance.retrievedAt;
   } catch {
     weatherStatus = 'OFFLINE';
   }
 
   try {
     const eq = await fetchLiveEarthquakes(3.0);
-    earthquakeStatus = eq.source === 'LIVE' ? 'CONNECTED' : eq.source === 'CACHED' ? 'DEGRADED' : 'OFFLINE';
+    earthquakeStatus = eq.provenance.freshness === 'fresh' ? 'CONNECTED' : 'DEGRADED';
+    earthquakeLastFetch = eq.provenance.retrievedAt;
   } catch {
     earthquakeStatus = 'OFFLINE';
   }
@@ -55,13 +59,13 @@ const handleSystemStatus = async (req: any, res: any) => {
         status: weatherStatus,
         provider: 'Open-Meteo API (WMO 49 standard)',
         cacheTTLMin: 10,
-        lastFetch: new Date().toISOString(),
+        lastFetch: weatherLastFetch,
       },
       earthquakeApi: {
         status: earthquakeStatus,
         provider: 'USGS Earthquake Hazards Program',
         feed: '2.5_day.geojson',
-        lastFetch: new Date().toISOString(),
+        lastFetch: earthquakeLastFetch,
       },
       routingEngine: {
         status: 'CONNECTED',
@@ -104,41 +108,6 @@ apiRouter.get('/status', handleSystemStatus);
 apiRouter.get('/health', handleSystemStatus);
 apiRouter.get('/system/status', handleSystemStatus);
 apiRouter.get('/system/health', handleSystemStatus);
-
-// ─── 2. Auth Endpoints ───
-apiRouter.post('/auth/login', (req, res) => {
-  const { email, role } = req.body;
-
-  // Find user by email or matching role
-  let user = db.users.find((u) => u.email.toLowerCase() === (email || '').toLowerCase());
-  if (!user && role) {
-    user = db.users.find((u) => u.role === role);
-  }
-  if (!user) {
-    user = db.users[0]; // fallback to national admin for demo ease
-  }
-
-  // Record audit log
-  db.auditLogs.unshift({
-    id: `AUD-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    user: user.name,
-    role: user.role,
-    action: 'USER_LOGIN',
-    resource: 'AUTH',
-    details: `Successful sign-in from ${req.ip || '127.0.0.1'}`,
-  });
-
-  res.json({
-    status: 'success',
-    token: `brg-jwt-${Buffer.from(`${user.id}:${Date.now()}`).toString('base64')}`,
-    user,
-  });
-});
-
-apiRouter.get('/auth/me', (req, res) => {
-  res.json({ status: 'success', user: db.users[0] });
-});
 
 // ─── 3. Incidents Endpoints ───
 apiRouter.get('/incidents', (req, res) => {
@@ -265,7 +234,7 @@ const handleWeatherCurrent = async (req: any, res: any) => {
     const data = await fetchLiveWeather(region);
     res.json({ status: 'success', ...data });
   } catch (err: any) {
-    res.status(500).json({ status: 'error', message: err.message });
+    res.status(503).json({ status: 'error', message: 'Weather feed unavailable' });
   }
 };
 
@@ -278,12 +247,15 @@ apiRouter.get('/weather/regions', (req, res) => {
 
 // ─── 5. Live Earthquake Endpoints ───
 const handleEarthquakesLatest = async (req: any, res: any) => {
-  const minMag = parseFloat((req.query.minMag as string) || '2.5');
+  const rawMinMag = req.query.minMag ?? '2.5';
+  if (typeof rawMinMag !== 'string' || !/^(?:\d+(?:\.\d+)?)$/.test(rawMinMag)) return res.status(400).json({ status: 'error', message: 'Magnitude must be between 2.5 and 10' });
+  const minMag = Number(rawMinMag);
+  if (minMag < 2.5 || minMag > 10) return res.status(400).json({ status: 'error', message: 'Magnitude must be between 2.5 and 10' });
   try {
     const data = await fetchLiveEarthquakes(minMag);
     res.json({ status: 'success', ...data });
   } catch (err: any) {
-    res.status(500).json({ status: 'error', message: err.message });
+    res.status(503).json({ status: 'error', message: 'Earthquake feed unavailable' });
   }
 };
 
@@ -323,7 +295,7 @@ apiRouter.post('/routes/recommend', (req, res) => {
     originLabel: req.body.originLabel || 'Evacuation Point',
     hazardCenter: req.body.hazardCenter || [17.85, 83.45],
     hazardRadiusKm: req.body.hazardRadiusKm || 45,
-    hazardTrajectoryBearingDeg: req.body.hazardTrajectoryBearingDeg || 315,
+    hazardTrajectoryBearingDeg: req.body.hazardTrajectoryBearingDeg ?? 315,
     candidateShelters: db.shelters.map((s) => ({
       id: s.id,
       name: s.name,

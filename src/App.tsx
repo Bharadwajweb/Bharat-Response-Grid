@@ -1,4 +1,5 @@
 import React from 'react';
+import useSWR from 'swr';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
@@ -53,8 +54,21 @@ const ProfilePage: React.FC = () => {
 
 // Auth Guard
 const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAppStore();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const { currentUser, setCurrentUser, setAuthenticated } = useAppStore();
+  const { data, error, isLoading } = useSWR('/api/secure/me', async (url: string) => {
+    const response = await fetch(url);
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) throw new Error('Authentication unavailable');
+    return response.json();
+  }, { refreshInterval: 60000, revalidateOnFocus: true });
+  React.useEffect(() => {
+    if (data?.user) { setCurrentUser(data.user); setAuthenticated(true); }
+    else if (data === null || error) { setCurrentUser(null); setAuthenticated(false); }
+  }, [data, error, setCurrentUser, setAuthenticated]);
+  if (isLoading) return <RouteLoadingFallback />;
+  if (error) return <div role="alert" className="p-6">Authentication is unavailable. Please try again later.</div>;
+  if (!data?.user) return <Navigate to="/login" replace />;
+  if (currentUser?.id !== data.user.id) return <RouteLoadingFallback />;
   return <>{children}</>;
 };
 

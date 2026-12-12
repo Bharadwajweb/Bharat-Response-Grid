@@ -4,16 +4,18 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "NODE_ENV=development tsx watch server.ts",
     "build": "tsc -b && vite build",
     "start": "NODE_ENV=production tsx server.ts",
     "lint": "oxlint",
+    "test": "tsx --test tests/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
     "chart.js": "^4.5.1",
     "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "express": "^5.2.1",
     "framer-motion": "^13.4.0",
@@ -27,6 +29,7 @@
     "react-i18next": "^17.0.14",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.4",
+    "swr": "^2.5.1",
     "ws": "^8.21.3",
     "zod": "^4.6.7",
     "zustand": "^5.0.15"
