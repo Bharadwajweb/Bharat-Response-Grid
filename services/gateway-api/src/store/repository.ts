@@ -429,6 +429,38 @@ class OperationalRepository {
     return Array.from(this.hospitals.values());
   }
 
+  updateHospital(
+    id: string,
+    patch: Partial<Pick<HospitalRecord, 'availableBeds' | 'icuBedsAvailable' | 'oxygenStatus' | 'status'>>,
+  ): HospitalRecord | undefined {
+    const h = this.hospitals.get(id);
+    if (!h) return undefined;
+    Object.assign(h, patch);
+    return h;
+  }
+
+  updateShelterOccupancy(id: string, occupancy: number): { shelter?: ShelterRecord; error?: string } {
+    const s = this.shelters.get(id);
+    if (!s) return { error: 'Shelter not found' };
+    if (occupancy < 0 || occupancy > s.capacity) {
+      return { error: `Occupancy (${occupancy}) must be between 0 and capacity (${s.capacity})` };
+    }
+    s.occupancy = occupancy;
+    s.status = occupancy >= s.capacity ? 'full' : 'active';
+    return { shelter: s };
+  }
+
+  listHistoricalDisasters() {
+    return [
+      { id: 'HIST-2014-HUDHUD', year: 2014, name: 'Cyclone Hudhud', type: 'cyclone', state: 'Andhra Pradesh', peakWindKmh: 195, affectedPopulation: 920000, sheltersActivated: 230, economicLossCrores: 21908 },
+      { id: 'HIST-2015-CHENNAI', year: 2015, name: 'Chennai Urban Floods', type: 'flood', state: 'Tamil Nadu', peakRain24hMm: 494, affectedPopulation: 1800000, sheltersActivated: 410, economicLossCrores: 20000 },
+      { id: 'HIST-2018-KERALA', year: 2018, name: 'Kerala Monsoon Floods & Landslides', type: 'flood', state: 'Kerala', peakRain24hMm: 398, affectedPopulation: 5400000, sheltersActivated: 3274, economicLossCrores: 31000 },
+      { id: 'HIST-2019-FANI', year: 2019, name: 'Extremely Severe Cyclone Fani', type: 'cyclone', state: 'Odisha', peakWindKmh: 215, affectedPopulation: 1400000, sheltersActivated: 4800, economicLossCrores: 24176 },
+      { id: 'HIST-2023-MICHAUNG', year: 2023, name: 'Cyclone Michaung', type: 'cyclone', state: 'Andhra Pradesh / Tamil Nadu', peakWindKmh: 110, affectedPopulation: 650000, sheltersActivated: 310, economicLossCrores: 8500 },
+      { id: 'HIST-2024-WAYANAD', year: 2024, name: 'Wayanad Landslide Sequence', type: 'landslide', state: 'Kerala', peakRain24hMm: 572, affectedPopulation: 18500, sheltersActivated: 93, economicLossCrores: 1200 },
+    ];
+  }
+
   listResources(): ResourceRecord[] {
     return Array.from(this.resources.values());
   }

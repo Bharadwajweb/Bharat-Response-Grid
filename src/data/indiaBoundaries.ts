@@ -116,3 +116,4 @@ export const INDIA_STATE_BOUNDARIES: StateBoundaryFeature[] = [
     ],
   },
 ];
+

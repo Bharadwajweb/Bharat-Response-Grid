@@ -80,6 +80,7 @@ export const ResourceManagementPage: React.FC = () => {
         tabs={[
           { id: 'shelters', label: 'Relief Shelters', icon: <Home size={14} />, count: shelters.length },
           { id: 'resources', label: 'Equipment & Stock Inventory', icon: <Package size={14} />, count: resources.length },
+          { id: 'bottlenecks', label: 'Bottleneck Detection', icon: <AlertTriangle size={14} />, count: resources.filter((r) => r.available / Math.max(1, r.quantity) <= 0.3).length },
         ]}
         active={activeTab}
         onChange={setActiveTab}
@@ -87,6 +88,43 @@ export const ResourceManagementPage: React.FC = () => {
       />
 
       <div className="flex-1 p-4 sm:p-6 overflow-auto">
+        {activeTab === 'bottlenecks' && (
+          <div className="space-y-4">
+            <div className="bg-[#0D1828] border border-white/10 rounded-xl p-4">
+              <h2 className="text-sm font-bold text-slate-100 mb-1">Automated Resource & Shelter Bottleneck Detection</h2>
+              <p className="text-xs text-slate-400">
+                Flags stock depletion (&le; 30% available), critical shelter water/food shortages, and near-full camp occupancy.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {resources
+                .filter((r) => r.available / Math.max(1, r.quantity) <= 0.35)
+                .map((r) => (
+                  <div key={r.id} className="p-4 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-amber-300 uppercase">Resource Depletion · {r.state}</span>
+                      <span className="font-mono text-amber-200">{r.available} / {r.quantity}</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-100">{r.name}</p>
+                    <p className="text-slate-300">Location: {r.location} — Recommend reserve replenishment.</p>
+                  </div>
+                ))}
+              {shelters
+                .filter((s) => s.occupancy / Math.max(1, s.capacity) >= 0.85 || s.waterStock === 'critical' || s.foodStock === 'low')
+                .map((s) => (
+                  <div key={s.id} className="p-4 rounded-xl bg-red-500/8 border border-red-500/25 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-red-300 uppercase">Shelter Bottleneck · {s.location.district}</span>
+                      <span className="font-mono text-red-200">{s.occupancy} / {s.capacity}</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-100">{s.name}</p>
+                    <p className="text-slate-300">Food: {s.foodStock} · Water: {s.waterStock}</p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'shelters' && (
           <div className="space-y-4">
             {/* Summary */}

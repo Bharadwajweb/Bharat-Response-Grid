@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { MessageSquare, Send, Users, Hash, Shield, ChevronRight } from 'lucide-react';
+import { MessageSquare, Send, Users, Hash, Siren, CheckCircle2 } from 'lucide-react';
 import { MOCK_ROOMS, MOCK_MESSAGES, MOCK_USERS } from '../data/mockData';
-import { UserAvatar, PresenceIndicator } from '../components/ui/Overlay';
-import { Badge } from '../components/ui/Badge';
+import { UserAvatar } from '../components/ui/Overlay';
+import { useAppStore } from '../store/appStore';
+import { apiClient, getGatewayBaseUrl, type CapAlertPayload } from '../services/apiClient';
+import { Button } from '../components/ui/Button';
 import type { CommandRoom, ChatMessage } from '../types';
 
 const LEVEL_STYLES: Record<CommandRoom['level'], string> = {
@@ -14,10 +16,61 @@ const LEVEL_STYLES: Record<CommandRoom['level'], string> = {
 };
 
 export const CommunicationsPage: React.FC = () => {
+  const { currentUser } = useAppStore();
+  const [viewMode, setViewMode] = useState<'rooms' | 'cap'>('rooms');
   const [activeRoom, setActiveRoom] = useState<CommandRoom>(MOCK_ROOMS[0]);
   const [messages, setMessages] = useState<ChatMessage[]>(MOCK_MESSAGES);
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // CAP 1.2 Alert Console state
+  const [alerts, setAlerts] = useState<CapAlertPayload[]>([]);
+  const [capError, setCapError] = useState('');
+  const [capForm, setCapForm] = useState({
+    sourceType: 'platform_analytical' as 'official_cap' | 'platform_analytical',
+    category: 'Met',
+    event: 'Severe Cyclonic Storm Warning',
+    urgency: 'Immediate',
+    severity: 'Severe',
+    certainty: 'Observed',
+    headline: '',
+    description: '',
+    areaDesc: 'Visakhapatnam & Bapatla Coastal Corridor',
+  });
+
+  const canIssueOfficial =
+    currentUser?.role === 'national_admin' ||
+    currentUser?.role === 'state_officer' ||
+    currentUser?.role === 'district_officer';
+
+  useEffect(() => {
+    apiClient
+      .fetchAlerts()
+      .then((res) => setAlerts(res.alerts))
+      .catch(() => {});
+  }, []);
+
+  const handleIssueCapAlert = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCapError('');
+    if (!capForm.headline.trim() || !capForm.description.trim()) return;
+    try {
+      const res = await apiClient.issueCapAlert(capForm);
+      setAlerts((prev) => [res.alert, ...prev]);
+      setCapForm((f) => ({ ...f, headline: '', description: '' }));
+    } catch (err) {
+      setCapError(err instanceof Error ? err.message : 'Unable to issue CAP alert');
+    }
+  };
+
+  const handleAcknowledge = async (id: string) => {
+    try {
+      const res = await apiClient.acknowledgeCapAlert(id);
+      setAlerts((prev) => prev.map((a) => (a.identifier === id ? res.alert : a)));
+    } catch (err) {
+      setCapError(err instanceof Error ? err.message : 'Acknowledge failed');
+    }
+  };
 
   const roomMessages = messages.filter((m) => m.roomId === activeRoom.id);
 
@@ -46,11 +99,25 @@ export const CommunicationsPage: React.FC = () => {
     <div className="flex h-full" style={{ height: 'calc(100vh - 56px)' }}>
       {/* Left: Room list */}
       <div className="w-60 flex-shrink-0 bg-[#07111F] border-r border-white/8 flex flex-col">
-        <div className="px-4 py-4 border-b border-white/6">
+        <div className="px-4 py-3 border-b border-white/6 space-y-2">
           <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2">
             <MessageSquare size={15} className="text-blue-400" />
-            Command Rooms
+            Emergency Comms
           </h2>
+          <div className="grid grid-cols-2 gap-1 bg-white/5 p-0.5 rounded-lg">
+            <button
+              onClick={() => setViewMode('rooms')}
+              className={`text-[11px] py-1 rounded font-semibold ${viewMode === 'rooms' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
+            >
+              Rooms
+            </button>
+            <button
+              onClick={() => setViewMode('cap')}
+              className={`text-[11px] py-1 rounded font-semibold ${viewMode === 'cap' ? 'bg-red-600 text-white' : 'text-slate-400'}`}
+            >
+              CAP 1.2 ({alerts.length})
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
@@ -100,7 +167,147 @@ export const CommunicationsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Center: Chat */}
+      {/* Center: Chat or OASIS CAP 1.2 Alert Console */}
+      {viewMode === 'cap' ? (
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-white/8 pb-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <Siren size={18} className="text-red-400" />
+                OASIS CAP 1.2 Alert Broadcast Console
+              </h2>
+              <p className="text-xs text-slate-400">
+                Strict separation between Official Authority Warnings and Platform Analytical Notifications
+              </p>
+            </div>
+          </div>
+
+          {capError && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-300">{capError}</div>
+          )}
+
+          <form onSubmit={handleIssueCapAlert} className="bg-[#0D1828] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div>
+                <label className="text-slate-400 block mb-1">Alert Classification</label>
+                <select
+                  value={capForm.sourceType}
+                  onChange={(e) => setCapForm((f) => ({ ...f, sourceType: e.target.value as 'official_cap' | 'platform_analytical' }))}
+                  className="w-full bg-[#07111F] border border-white/15 rounded-lg px-2.5 py-2 text-slate-100"
+                >
+                  <option value="platform_analytical">Platform Analytical Notice</option>
+                  {canIssueOfficial && <option value="official_cap">Official CAP 1.2 Warning</option>}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Category</label>
+                <select
+                  value={capForm.category}
+                  onChange={(e) => setCapForm((f) => ({ ...f, category: e.target.value }))}
+                  className="w-full bg-[#07111F] border border-white/15 rounded-lg px-2.5 py-2 text-slate-100"
+                >
+                  <option value="Met">Met (Meteorological)</option>
+                  <option value="Geo">Geo (Geophysical)</option>
+                  <option value="Safety">Safety</option>
+                  <option value="Rescue">Rescue</option>
+                  <option value="Fire">Fire</option>
+                  <option value="Health">Health</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Severity</label>
+                <select
+                  value={capForm.severity}
+                  onChange={(e) => setCapForm((f) => ({ ...f, severity: e.target.value }))}
+                  className="w-full bg-[#07111F] border border-white/15 rounded-lg px-2.5 py-2 text-slate-100"
+                >
+                  <option value="Extreme">Extreme</option>
+                  <option value="Severe">Severe</option>
+                  <option value="Moderate">Moderate</option>
+                  <option value="Minor">Minor</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Urgency</label>
+                <select
+                  value={capForm.urgency}
+                  onChange={(e) => setCapForm((f) => ({ ...f, urgency: e.target.value }))}
+                  className="w-full bg-[#07111F] border border-white/15 rounded-lg px-2.5 py-2 text-slate-100"
+                >
+                  <option value="Immediate">Immediate</option>
+                  <option value="Expected">Expected</option>
+                  <option value="Future">Future</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Headline (e.g. Red Alert: Coastal Evacuation Advisory)"
+                value={capForm.headline}
+                onChange={(e) => setCapForm((f) => ({ ...f, headline: e.target.value }))}
+                className="bg-[#07111F] border border-white/15 rounded-lg px-3 py-2 text-slate-100"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Target Area Description"
+                value={capForm.areaDesc}
+                onChange={(e) => setCapForm((f) => ({ ...f, areaDesc: e.target.value }))}
+                className="bg-[#07111F] border border-white/15 rounded-lg px-3 py-2 text-slate-100"
+              />
+            </div>
+            <textarea
+              required
+              rows={2}
+              placeholder="Detailed operational warning / instructions..."
+              value={capForm.description}
+              onChange={(e) => setCapForm((f) => ({ ...f, description: e.target.value }))}
+              className="w-full bg-[#07111F] border border-white/15 rounded-lg px-3 py-2 text-slate-100"
+            />
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" variant="primary">
+                Dispatch CAP 1.2 Alert
+              </Button>
+            </div>
+          </form>
+
+          <div className="space-y-3">
+            {alerts.map((al) => (
+              <div key={al.identifier} className="bg-[#0D1828] border border-white/10 rounded-xl p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] border ${al.isOfficial ? 'bg-red-500/20 text-red-300 border-red-500/35' : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'}`}>
+                      {al.isOfficial ? 'OFFICIAL CAP 1.2' : 'PLATFORM ANALYTICAL'}
+                    </span>
+                    <span className="font-bold text-slate-100">{al.headline}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {getGatewayBaseUrl() && (
+                      <a
+                        href={`${getGatewayBaseUrl()}/api/alerts/${encodeURIComponent(al.identifier)}/cap.xml`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-cyan-400 hover:underline"
+                      >
+                        CAP XML
+                      </a>
+                    )}
+                    <Button size="xs" variant="secondary" icon={<CheckCircle2 size={12} />} onClick={() => handleAcknowledge(al.identifier)}>
+                      Ack ({al.acknowledgedBy.length})
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-slate-300">{al.description}</p>
+                <p className="text-[11px] text-slate-500">
+                  Area: {al.areaDesc} · Severity: {al.severity} · Certainty: {al.certainty}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
       <div className="flex-1 flex flex-col min-w-0">
         {/* Room header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/8 flex-shrink-0">
@@ -193,6 +400,7 @@ export const CommunicationsPage: React.FC = () => {
           <p className="text-xs text-slate-700 mt-1.5 px-1">All messages are logged and monitored for operational record-keeping.</p>
         </form>
       </div>
+      )}
 
       {/* Right: Participants panel */}
       <div className="w-52 flex-shrink-0 bg-[#07111F] border-l border-white/8 hidden xl:flex flex-col">

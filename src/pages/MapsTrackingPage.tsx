@@ -253,9 +253,9 @@ export const MapsTrackingPage: React.FC = () => {
   const handleToggleFullscreen = () => {
     if (!mapContainerRef.current) return;
     if (!document.fullscreenElement) {
-      mapContainerRef.current.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
+      mapContainerRef.current.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => { });
     } else {
-      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => { });
     }
   };
 
@@ -509,11 +509,10 @@ export const MapsTrackingPage: React.FC = () => {
               <Layers size={13} className="text-blue-400" />
               <span>GIS Layers</span>
             </div>
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-              usgsStatus === 'LIVE'
+            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${usgsStatus === 'LIVE'
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                 : 'bg-slate-500/15 text-slate-400 border-white/10'
-            }`}>
+              }`}>
               USGS {usgsStatus}
             </span>
           </div>
@@ -522,11 +521,10 @@ export const MapsTrackingPage: React.FC = () => {
             {/* Incidents Layer */}
             <button
               onClick={() => toggleLayer('incidents')}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                layers.incidents
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${layers.incidents
                   ? 'bg-red-500/15 text-red-300 font-medium border border-red-500/25'
                   : 'text-slate-400 hover:bg-white/5'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
@@ -538,11 +536,10 @@ export const MapsTrackingPage: React.FC = () => {
             {/* Shelters Layer */}
             <button
               onClick={() => toggleLayer('shelters')}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                layers.shelters
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${layers.shelters
                   ? 'bg-green-500/15 text-green-300 font-medium border border-green-500/25'
                   : 'text-slate-400 hover:bg-white/5'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-green-500" />
@@ -554,11 +551,10 @@ export const MapsTrackingPage: React.FC = () => {
             {/* Response Teams Layer */}
             <button
               onClick={() => toggleLayer('teams')}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                layers.teams
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${layers.teams
                   ? 'bg-blue-500/15 text-blue-300 font-medium border border-blue-500/25'
                   : 'text-slate-400 hover:bg-white/5'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded bg-blue-500" />
@@ -570,11 +566,10 @@ export const MapsTrackingPage: React.FC = () => {
             {/* Resources Layer */}
             <button
               onClick={() => toggleLayer('resources')}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                layers.resources
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${layers.resources
                   ? 'bg-cyan-500/15 text-cyan-300 font-medium border border-cyan-500/25'
                   : 'text-slate-400 hover:bg-white/5'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded bg-cyan-500" />
@@ -586,11 +581,10 @@ export const MapsTrackingPage: React.FC = () => {
             {/* Threat Zones Layer */}
             <button
               onClick={() => toggleLayer('threatZones')}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                layers.threatZones
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${layers.threatZones
                   ? 'bg-amber-500/15 text-amber-300 font-medium border border-amber-500/25'
                   : 'text-slate-400 hover:bg-white/5'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full border border-amber-400 bg-amber-400/30" />
@@ -601,9 +595,8 @@ export const MapsTrackingPage: React.FC = () => {
 
             <button
               onClick={() => toggleLayer('boundaries')}
-              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
-                layers.boundaries ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25' : 'text-slate-400 hover:bg-white/5'
-              }`}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${layers.boundaries ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25' : 'text-slate-400 hover:bg-white/5'
+                }`}
             >
               <span>State Boundaries</span>
               <span className="font-mono text-[11px]">{INDIA_STATE_BOUNDARIES.length}</span>
@@ -611,9 +604,8 @@ export const MapsTrackingPage: React.FC = () => {
 
             <button
               onClick={() => toggleLayer('geofences')}
-              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
-                layers.geofences ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25' : 'text-slate-400 hover:bg-white/5'
-              }`}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${layers.geofences ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25' : 'text-slate-400 hover:bg-white/5'
+                }`}
             >
               <span>Hazard Geofences</span>
               <span className="font-mono text-[11px]">{geofences.length}</span>
@@ -621,9 +613,8 @@ export const MapsTrackingPage: React.FC = () => {
 
             <button
               onClick={() => toggleLayer('roadClosures')}
-              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
-                layers.roadClosures ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25' : 'text-slate-400 hover:bg-white/5'
-              }`}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${layers.roadClosures ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25' : 'text-slate-400 hover:bg-white/5'
+                }`}
             >
               <span>Road Closures</span>
               <span className="font-mono text-[11px]">{roadClosures.length}</span>
@@ -631,9 +622,8 @@ export const MapsTrackingPage: React.FC = () => {
 
             <button
               onClick={() => toggleLayer('earthquakes')}
-              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
-                layers.earthquakes ? 'bg-purple-500/15 text-purple-300 border border-purple-500/25' : 'text-slate-400 hover:bg-white/5'
-              }`}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${layers.earthquakes ? 'bg-purple-500/15 text-purple-300 border border-purple-500/25' : 'text-slate-400 hover:bg-white/5'
+                }`}
             >
               <span>USGS Seismic</span>
               <span className="font-mono text-[11px]">{usgsQuakes.length}</span>
@@ -641,9 +631,8 @@ export const MapsTrackingPage: React.FC = () => {
 
             <button
               onClick={() => setClusteringEnabled((v) => !v)}
-              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
-                clusteringEnabled ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/25' : 'text-slate-400 hover:bg-white/5'
-              }`}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${clusteringEnabled ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/25' : 'text-slate-400 hover:bg-white/5'
+                }`}
             >
               <span>Spatial Clustering</span>
               <span className="font-mono text-[10px]">{clusteringEnabled ? 'ON' : 'OFF'}</span>
@@ -656,22 +645,20 @@ export const MapsTrackingPage: React.FC = () => {
             <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-md border border-white/10">
               <button
                 onClick={() => setTileProvider('osm')}
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all ${
-                  tileProvider === 'osm'
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all ${tileProvider === 'osm'
                     ? 'bg-blue-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
                 title="Standard OpenStreetMap with full geographic labels"
               >
                 OSM Standard
               </button>
               <button
                 onClick={() => setTileProvider('dark')}
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all ${
-                  tileProvider === 'dark'
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all ${tileProvider === 'dark'
                     ? 'bg-blue-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
                 title="Dark mode tiles"
               >
                 Dark
@@ -1207,13 +1194,12 @@ const ShelterPanel: React.FC<{ shelter: Shelter }> = ({ shelter }) => {
     <div className="space-y-3.5">
       <div className="flex items-center justify-between">
         <span
-          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold border ${
-            shelter.status === 'active'
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold border ${shelter.status === 'active'
               ? 'text-green-400 bg-green-500/10 border-green-500/20'
               : shelter.status === 'full'
-              ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
-              : 'text-slate-400 bg-slate-500/10 border-slate-500/20'
-          }`}
+                ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+                : 'text-slate-400 bg-slate-500/10 border-slate-500/20'
+            }`}
         >
           {shelter.status.toUpperCase()}
         </span>
@@ -1239,24 +1225,22 @@ const ShelterPanel: React.FC<{ shelter: Shelter }> = ({ shelter }) => {
 
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div
-          className={`p-2 rounded border ${
-            shelter.foodStock === 'adequate'
+          className={`p-2 rounded border ${shelter.foodStock === 'adequate'
               ? 'border-green-500/25 text-green-300 bg-green-500/5'
               : shelter.foodStock === 'low'
-              ? 'border-amber-500/25 text-amber-300 bg-amber-500/5'
-              : 'border-red-500/25 text-red-300 bg-red-500/5'
-          }`}
+                ? 'border-amber-500/25 text-amber-300 bg-amber-500/5'
+                : 'border-red-500/25 text-red-300 bg-red-500/5'
+            }`}
         >
           🍱 Food: <strong className="capitalize">{shelter.foodStock}</strong>
         </div>
         <div
-          className={`p-2 rounded border ${
-            shelter.waterStock === 'adequate'
+          className={`p-2 rounded border ${shelter.waterStock === 'adequate'
               ? 'border-green-500/25 text-green-300 bg-green-500/5'
               : shelter.waterStock === 'low'
-              ? 'border-amber-500/25 text-amber-300 bg-amber-500/5'
-              : 'border-red-500/25 text-red-300 bg-red-500/5'
-          }`}
+                ? 'border-amber-500/25 text-amber-300 bg-amber-500/5'
+                : 'border-red-500/25 text-red-300 bg-red-500/5'
+            }`}
         >
           💧 Water: <strong className="capitalize">{shelter.waterStock}</strong>
         </div>
@@ -1275,13 +1259,12 @@ const TeamPanel: React.FC<{ team: Team }> = ({ team }) => (
   <div className="space-y-3.5">
     <div className="flex items-center justify-between">
       <span
-        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold border ${
-          team.status === 'deployed'
+        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold border ${team.status === 'deployed'
             ? 'text-amber-400 bg-amber-500/10 border-amber-500/25'
             : team.status === 'available'
-            ? 'text-green-400 bg-green-500/10 border-green-500/25'
-            : 'text-blue-400 bg-blue-500/10 border-blue-500/25'
-        }`}
+              ? 'text-green-400 bg-green-500/10 border-green-500/25'
+              : 'text-blue-400 bg-blue-500/10 border-blue-500/25'
+          }`}
       >
         {team.status.toUpperCase()}
       </span>

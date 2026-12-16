@@ -135,3 +135,34 @@ export async function proxyShelterAllocation(body: unknown): Promise<{ ok: boole
   }
 }
 
+export async function proxyIntelligencePost(
+  path: string,
+  body: unknown,
+  offlineReason: string,
+): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(`${config.intelligenceApiUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await res.json();
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 503,
+      data: {
+        feed_status: 'OFFLINE',
+        error: offlineReason,
+        detail: err instanceof Error ? err.message : 'Connection failed',
+      },
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+

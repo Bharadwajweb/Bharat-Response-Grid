@@ -171,3 +171,4 @@ def allocate_shelters_mcda(
         "rejected_shelters": rejected,
         "methodology": "Weighted Multi-Criteria Decision Analysis (MCDA) over capacity headroom, proximity, hazard exposure, medical access, and supply/accessibility readiness.",
     }
+

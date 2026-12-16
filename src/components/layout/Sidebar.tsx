@@ -4,25 +4,37 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, AlertTriangle, Radio, Map, Cloud, Zap, Package,
   MessageSquare, BarChart3, Users, User, Settings, Shield, ChevronLeft,
-  ChevronRight, LogOut, X, Activity, Workflow, Route
+  ChevronRight, LogOut, X, Activity, Workflow, Route, Brain, HeartPulse,
+  Server, ShieldAlert, Waves, Wind, Flame
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/appStore';
 import { UserAvatar } from '../ui/Overlay';
 import { Badge } from '../ui/Badge';
 
+const ALL_OPS = ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'];
+
 const NAV_ITEMS = [
-  { to: '/', icon: LayoutDashboard, label: 'nav.overview', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
-  { to: '/incidents', icon: AlertTriangle, label: 'nav.incidents', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/pipeline', icon: Workflow, label: 'nav.pipeline', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/operations', icon: Radio, label: 'nav.operations', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator'] },
-  { to: '/maps', icon: Map, label: 'nav.maps', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
-  { to: '/evacuation', icon: Route, label: 'nav.evacuation', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
-  { to: '/weather', icon: Cloud, label: 'nav.weather', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
+  { to: '/', icon: LayoutDashboard, label: 'nav.overview', roles: ALL_OPS },
+  { to: '/live-intelligence', icon: Activity, label: 'nav.liveIntelligence', roles: ALL_OPS },
+  { to: '/maps', icon: Map, label: 'nav.maps', roles: ALL_OPS },
+  { to: '/hazards/flood', icon: Waves, label: 'nav.floodIntel', roles: ALL_OPS },
+  { to: '/hazards/cyclone', icon: Wind, label: 'nav.cycloneIntel', roles: ALL_OPS },
+  { to: '/hazards/earthquake', icon: Activity, label: 'nav.earthquakeIntel', roles: ALL_OPS },
+  { to: '/hazards/fire', icon: Flame, label: 'nav.fireIntel', roles: ALL_OPS },
+  { to: '/risk-ai', icon: Brain, label: 'nav.riskAi', roles: ALL_OPS },
+  { to: '/evacuation', icon: Route, label: 'nav.evacuation', roles: ALL_OPS },
+  { to: '/medical', icon: HeartPulse, label: 'nav.medical', roles: ALL_OPS },
+  { to: '/incidents', icon: AlertTriangle, label: 'nav.incidents', roles: ALL_OPS },
+  { to: '/pipeline', icon: Workflow, label: 'nav.pipeline', roles: ALL_OPS },
+  { to: '/operations', icon: Radio, label: 'nav.operations', roles: ALL_OPS },
+  { to: '/weather', icon: Cloud, label: 'nav.weather', roles: ALL_OPS },
   { to: '/simulation', icon: Zap, label: 'nav.simulation', roles: ['national_admin', 'state_officer', 'state_admin'] },
-  { to: '/resources', icon: Package, label: 'nav.resources', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'resource_manager', 'medical_coordinator'] },
-  { to: '/communications', icon: MessageSquare, label: 'nav.communications', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
+  { to: '/resources', icon: Package, label: 'nav.resources', roles: ALL_OPS },
+  { to: '/communications', icon: MessageSquare, label: 'nav.communications', roles: ALL_OPS },
   { to: '/analytics', icon: BarChart3, label: 'nav.analytics', roles: ['national_admin', 'state_officer', 'state_admin'] },
+  { to: '/system-health', icon: Server, label: 'nav.systemHealth', roles: ALL_OPS },
+  { to: '/security-audit', icon: ShieldAlert, label: 'nav.securityAudit', roles: ['national_admin', 'state_officer'] },
   { to: '/users', icon: Users, label: 'nav.users', roles: ['national_admin'] },
 ];
 

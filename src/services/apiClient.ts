@@ -108,6 +108,55 @@ export interface HospitalItem {
   status: string;
 }
 
+export interface ExplainableRiskResponse {
+  region_code: string;
+  region_name: string;
+  hazard_type: string;
+  overall_score: number;
+  risk_level: 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+  confidence_score: number;
+  uncertainty_margin: number;
+  data_freshness_status: 'LIVE' | 'CACHED' | 'SIMULATED' | 'STALE' | 'OFFLINE';
+  factor_breakdown: {
+    factor: string;
+    raw_value: number | string | null;
+    normalized_score: number;
+    weight: number;
+    weighted_contribution: number;
+    rationale: string;
+  }[];
+  missing_inputs: string[];
+  model_disclaimer: string;
+  model_version: string;
+  computed_at: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  resourceType: string;
+  resourceId?: string;
+  severity: 'info' | 'warning' | 'critical';
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface HistoricalDisasterItem {
+  id: string;
+  year: number;
+  name: string;
+  type: string;
+  state: string;
+  peakWindKmh?: number;
+  peakRain24hMm?: number;
+  affectedPopulation: number;
+  sheltersActivated: number;
+  economicLossCrores: number;
+}
+
 export interface ObservationEnvelope {
   source: string;
   feed_status: 'LIVE' | 'CACHED' | 'SIMULATED' | 'STALE' | 'OFFLINE';
@@ -283,6 +332,85 @@ class ApiClient {
     events: { id: string; category: string; title: string; severity: string; timestamp: string; details: string }[];
   }> {
     return this.request('/api/gis/timeline');
+  }
+
+  async issueCapAlert(payload: {
+    sourceType: 'official_cap' | 'platform_analytical';
+    category: string;
+    event: string;
+    urgency: string;
+    severity: string;
+    certainty: string;
+    headline: string;
+    description: string;
+    instruction?: string;
+    areaDesc: string;
+    expiresInMinutes?: number;
+  }): Promise<{ alert: CapAlertPayload }> {
+    return this.request('/api/alerts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async acknowledgeCapAlert(identifier: string): Promise<{ alert: CapAlertPayload }> {
+    return this.request(`/api/alerts/${encodeURIComponent(identifier)}/acknowledge`, {
+      method: 'POST',
+    });
+  }
+
+  async assessRisk(payload: Record<string, unknown>): Promise<ExplainableRiskResponse> {
+    return this.request('/api/intelligence/risk/assess', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async fetchImpactGraph(): Promise<{
+    node_count: number;
+    edge_count: number;
+    nodes: { id: string; type: string; label: string; status?: string; severity?: string }[];
+    edges: { from: string; to: string; relation: string; distance_km: number }[];
+    cascading_impacts: { node_id: string; node_type: string; impact: string; severity: string }[];
+  }> {
+    return this.request('/api/intelligence/impact-graph', { method: 'POST', body: '{}' });
+  }
+
+  async fetchBottlenecks(): Promise<{
+    bottleneck_count: number;
+    critical_count: number;
+    bottlenecks: { domain: string; id: string; name: string; state: string; severity: string; metric: string; recommendation: string }[];
+  }> {
+    return this.request('/api/intelligence/bottlenecks', { method: 'POST', body: '{}' });
+  }
+
+  async runDigitalTwin(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request('/api/intelligence/digital-twin', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateHospital(
+    id: string,
+    patch: { availableBeds?: number; icuBedsAvailable?: number; oxygenStatus?: 'adequate' | 'low' | 'critical'; status?: 'operational' | 'overloaded' | 'offline' },
+  ): Promise<{ hospital: HospitalItem }> {
+    return this.request(`/api/ops/hospitals/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  async fetchHistoricalDisasters(): Promise<{ events: HistoricalDisasterItem[] }> {
+    return this.request('/api/ops/historical');
+  }
+
+  async fetchAuditLogs(): Promise<{ logs: AuditLogItem[] }> {
+    return this.request('/api/ops/audit-logs');
+  }
+
+  async fetchHealth(): Promise<{ status: string; service: string; version: string; database: string; wsClients: number; timestamp: string }> {
+    return this.request('/health');
   }
 }
 

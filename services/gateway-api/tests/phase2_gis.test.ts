@@ -84,3 +84,4 @@ describe('BRG 2.0 Phase 2 Gateway GIS, Closures, Geofences & Evacuation Tests', 
     expect(routeRes.body.road_conditions_verified).toBe(false);
   });
 });
+

@@ -16,6 +16,84 @@ operationsRouter.get('/hospitals', (_req, res) => {
   res.json({ hospitals: repo.listHospitals() });
 });
 
+operationsRouter.patch(
+  '/hospitals/:id',
+  requireAuth,
+  requirePermission('hospitals:manage'),
+  (req: AuthenticatedRequest, res) => {
+    const schema = z.object({
+      availableBeds: z.number().int().min(0).optional(),
+      icuBedsAvailable: z.number().int().min(0).optional(),
+      oxygenStatus: z.enum(['adequate', 'low', 'critical']).optional(),
+      status: z.enum(['operational', 'overloaded', 'offline']).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid hospital update payload', issues: parsed.error.issues });
+      return;
+    }
+
+    const updated = repo.updateHospital(String(req.params.id), parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'Hospital not found' });
+      return;
+    }
+
+    repo.appendAuditLog({
+      actorId: req.user!.sub,
+      actorEmail: req.user!.email,
+      actorRole: req.user!.role,
+      action: 'hospital.updated',
+      resourceType: 'hospital',
+      resourceId: updated.id,
+      severity: updated.oxygenStatus === 'critical' ? 'critical' : 'info',
+      details: parsed.data,
+      ipAddress: req.ip,
+    });
+
+    wsHub.broadcast('hospital:updated', updated, false);
+    res.json({ hospital: updated });
+  },
+);
+
+operationsRouter.patch(
+  '/shelters/:id',
+  requireAuth,
+  requirePermission('shelters:manage'),
+  (req: AuthenticatedRequest, res) => {
+    const schema = z.object({ occupancy: z.number().int().min(0) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid shelter occupancy payload' });
+      return;
+    }
+    const result = repo.updateShelterOccupancy(String(req.params.id), parsed.data.occupancy);
+    if (result.error) {
+      res.status(result.error === 'Shelter not found' ? 404 : 400).json({ error: result.error });
+      return;
+    }
+
+    repo.appendAuditLog({
+      actorId: req.user!.sub,
+      actorEmail: req.user!.email,
+      actorRole: req.user!.role,
+      action: 'shelter.occupancy_updated',
+      resourceType: 'shelter',
+      resourceId: String(req.params.id),
+      severity: 'info',
+      details: parsed.data,
+      ipAddress: req.ip,
+    });
+
+    wsHub.broadcast('shelter:updated', result.shelter, true);
+    res.json({ shelter: result.shelter });
+  },
+);
+
+operationsRouter.get('/historical', (_req, res) => {
+  res.json({ events: repo.listHistoricalDisasters() });
+});
+
 operationsRouter.get('/resources', requireAuth, (_req, res) => {
   res.json({ resources: repo.listResources() });
 });

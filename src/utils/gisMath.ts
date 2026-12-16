@@ -130,3 +130,4 @@ export function rankSheltersLocally(
     })
     .sort((a, b) => b.mcdaScore - a.mcdaScore);
 }
+

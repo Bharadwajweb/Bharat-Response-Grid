@@ -325,3 +325,4 @@ async def compute_evacuation_route(
         "road_conditions_verified": False,
         "route_found": astar_res["found"],
     }
+

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Zap, AlertTriangle, MapPin, Users, Package, Clock, Target, Info } from 'lucide-react';
+import { Zap, AlertTriangle, MapPin, Users, Package, Target } from 'lucide-react';
 import { MapContainer, TileLayer, CircleMarker } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { SeverityBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Input';
-import type { DisasterType, Severity, WeatherCondition } from '../types';
+import { apiClient } from '../services/apiClient';
+import type { DisasterType, Severity } from '../types';
 
 const DISASTER_OPTIONS = [
   { value: 'flood', label: '🌊 Flood' },
@@ -68,9 +69,34 @@ export const ThreatSimulationPage: React.FC = () => {
   const runSimulation = async () => {
     setRunning(true);
     setResult(null);
-    await new Promise((r) => setTimeout(r, 1200));
-    setResult(computeResult(scenario));
-    setRunning(false);
+    try {
+      const twin = await apiClient.runDigitalTwin({
+        disaster_type: scenario.type,
+        lat: scenario.lat,
+        lng: scenario.lng,
+        severity: scenario.severity,
+        radius_km: scenario.radiusKm,
+        population_exposure: scenario.population,
+      });
+      const proj = twin.projected_impacts as {
+        affected_area_km2?: number;
+        estimated_evacuees?: number;
+        estimated_evacuation_window_hours?: number;
+      } | undefined;
+      if (proj && typeof proj.affected_area_km2 === 'number') {
+        const base = computeResult(scenario);
+        setResult({
+          ...base,
+          affectedArea: Math.round(proj.affected_area_km2),
+        });
+      } else {
+        setResult(computeResult(scenario));
+      }
+    } catch {
+      setResult(computeResult(scenario));
+    } finally {
+      setRunning(false);
+    }
   };
 
   return (

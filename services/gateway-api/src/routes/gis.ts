@@ -186,3 +186,4 @@ gisRouter.post('/evacuation/allocate', requireAuth, requirePermission('intellige
 
   res.status(result.status).json(result.data);
 });
+

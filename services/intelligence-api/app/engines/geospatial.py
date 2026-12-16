@@ -119,3 +119,4 @@ POSTGIS_QUERIES = {
           AND ST_Covers(area_geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography);
     """,
 }
+

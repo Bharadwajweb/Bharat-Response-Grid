@@ -118,3 +118,4 @@ def test_mcda_shelter_allocation_and_insufficient_capacity():
     assert res["capacity_deficit"] == 400
     assert len(res["rejected_shelters"]) == 1
     assert res["ranked_shelters"][0]["shelter_id"] == "SH-GOOD"
+

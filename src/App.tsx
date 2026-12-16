@@ -8,6 +8,12 @@ import { PipelinePage } from './pages/PipelinePage';
 import { EmergencyOperationsPage } from './pages/EmergencyOperationsPage';
 import { MapsTrackingPage } from './pages/MapsTrackingPage';
 import { EvacuationPlannerPage } from './pages/EvacuationPlannerPage';
+import { LiveIntelligencePage } from './pages/LiveIntelligencePage';
+import { HazardIntelligencePage } from './pages/HazardIntelligencePage';
+import { RiskIntelligencePage } from './pages/RiskIntelligencePage';
+import { MedicalResponsePage } from './pages/MedicalResponsePage';
+import { SystemHealthPage } from './pages/SystemHealthPage';
+import { SecurityAuditPage } from './pages/SecurityAuditPage';
 import { WeatherIntelligencePage } from './pages/WeatherIntelligencePage';
 import { ThreatSimulationPage } from './pages/ThreatSimulationPage';
 import { ResourceManagementPage } from './pages/ResourceManagementPage';
@@ -97,6 +103,13 @@ function App() {
           <Route path="operations" element={<EmergencyOperationsPage />} />
           <Route path="maps" element={<MapsTrackingPage />} />
           <Route path="evacuation" element={<EvacuationPlannerPage />} />
+          <Route path="live-intelligence" element={<LiveIntelligencePage />} />
+          <Route path="hazards/:hazardType" element={<HazardIntelligencePage />} />
+          <Route path="hazards" element={<HazardIntelligencePage />} />
+          <Route path="risk-ai" element={<RiskIntelligencePage />} />
+          <Route path="medical" element={<MedicalResponsePage />} />
+          <Route path="system-health" element={<SystemHealthPage />} />
+          <Route path="security-audit" element={<SecurityAuditPage />} />
           <Route path="weather" element={<WeatherIntelligencePage />} />
           <Route path="simulation" element={<ThreatSimulationPage />} />
           <Route path="resources" element={<ResourceManagementPage />} />

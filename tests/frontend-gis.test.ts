@@ -3,6 +3,7 @@ import test from 'node:test';
 import { clusterIncidents, haversineKm, rankSheltersLocally } from '../src/utils/gisMath.ts';
 import { MOCK_INCIDENTS } from '../src/data/incidents.ts';
 import { MOCK_SHELTERS } from '../src/data/mockData.ts';
+import { loadOperationalSnapshot, saveOperationalSnapshot } from '../src/utils/offlineStore.ts';
 
 test('haversineKm calculates approximate Chennai to Visakhapatnam distance', () => {
   const dist = haversineKm(13.0827, 80.2707, 17.6868, 83.2185);
@@ -24,3 +25,29 @@ test('rankSheltersLocally filters full/closed shelters and ranks active shelters
     assert.ok(ranked[i - 1].mcdaScore >= ranked[i].mcdaScore);
   }
 });
+
+test('offlineStore persists and retrieves operational emergency snapshot', () => {
+  const store = new Map<string, string>();
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+    removeItem: (k: string) => { store.delete(k); },
+    clear: () => { store.clear(); },
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() { return store.size; },
+  };
+
+  const saved = saveOperationalSnapshot({
+    incidents: MOCK_INCIDENTS,
+    shelters: MOCK_SHELTERS,
+    hospitals: [],
+    roadClosures: [],
+    capAlerts: [],
+  });
+  const loaded = loadOperationalSnapshot();
+  assert.ok(loaded);
+  assert.equal(loaded.savedAt, saved.savedAt);
+  assert.equal(loaded.incidents.length, MOCK_INCIDENTS.length);
+  assert.equal(loaded.shelters.length, MOCK_SHELTERS.length);
+});
+

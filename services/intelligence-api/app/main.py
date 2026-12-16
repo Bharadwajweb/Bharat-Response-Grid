@@ -12,7 +12,9 @@ from app.adapters.official_feeds import ADAPTER_REGISTRY
 from app.config import settings
 from app.engines.allocation import allocate_shelters_mcda
 from app.engines.anomaly import detect_observation_anomaly
+from app.engines.bottlenecks import detect_resource_bottlenecks
 from app.engines.confidence import compute_data_confidence
+from app.engines.digital_twin import run_digital_twin_simulation
 from app.engines.geospatial import cluster_spatial_points, point_in_polygon
 from app.engines.hazards import (
     analyze_cyclone_hazard,
@@ -20,6 +22,7 @@ from app.engines.hazards import (
     analyze_fire_hotspots,
     analyze_flood_hazard,
 )
+from app.engines.impact_graph import build_disaster_impact_graph, fuse_multi_hazard_observations
 from app.engines.risk import compute_explainable_risk
 from app.engines.routing import compute_evacuation_route
 from app.schemas import (
@@ -224,4 +227,84 @@ async def gis_cluster(req: SpatialClusterRequest) -> dict[str, Any]:
 async def gis_geofence_check(req: GeofenceCheckRequest) -> dict[str, Any]:
     inside = point_in_polygon(req.lat, req.lng, req.polygon)
     return {"inside": inside}
+
+
+class ImpactGraphRequest(BaseModel):
+    hazards: list[dict[str, Any]] = Field(default_factory=list)
+    shelters: list[dict[str, Any]] = Field(default_factory=list)
+    hospitals: list[dict[str, Any]] = Field(default_factory=list)
+    road_closures: list[dict[str, Any]] = Field(default_factory=list)
+    resources: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class MultiHazardFusionRequest(BaseModel):
+    region_name: str
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    observations: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DigitalTwinRequest(BaseModel):
+    disaster_type: str
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    severity: str = "high"
+    radius_km: float = Field(..., gt=0.0, le=500.0)
+    population_exposure: int = Field(..., ge=0)
+    available_shelter_capacity: int = Field(default=3000, ge=0)
+    available_hospital_beds: int = Field(default=500, ge=0)
+    road_closure_ratio: float = Field(default=0.15, ge=0.0, le=0.95)
+
+
+class BottleneckRequest(BaseModel):
+    incidents: list[dict[str, Any]] = Field(default_factory=list)
+    resources: list[dict[str, Any]] = Field(default_factory=list)
+    shelters: list[dict[str, Any]] = Field(default_factory=list)
+    hospitals: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@app.post("/api/v1/intelligence/impact-graph")
+async def intelligence_impact_graph(req: ImpactGraphRequest) -> dict[str, Any]:
+    return build_disaster_impact_graph(
+        hazards=req.hazards,
+        shelters=req.shelters,
+        hospitals=req.hospitals,
+        road_closures=req.road_closures,
+        resources=req.resources,
+    )
+
+
+@app.post("/api/v1/intelligence/fusion")
+async def intelligence_fusion(req: MultiHazardFusionRequest) -> dict[str, Any]:
+    return fuse_multi_hazard_observations(
+        region_name=req.region_name,
+        lat=req.lat,
+        lng=req.lng,
+        observations=req.observations,
+    )
+
+
+@app.post("/api/v1/simulation/digital-twin")
+async def simulation_digital_twin(req: DigitalTwinRequest) -> dict[str, Any]:
+    return run_digital_twin_simulation(
+        disaster_type=req.disaster_type,
+        lat=req.lat,
+        lng=req.lng,
+        severity=req.severity,
+        radius_km=req.radius_km,
+        population_exposure=req.population_exposure,
+        available_shelter_capacity=req.available_shelter_capacity,
+        available_hospital_beds=req.available_hospital_beds,
+        road_closure_ratio=req.road_closure_ratio,
+    )
+
+
+@app.post("/api/v1/intelligence/bottlenecks")
+async def intelligence_bottlenecks(req: BottleneckRequest) -> dict[str, Any]:
+    return detect_resource_bottlenecks(
+        incidents=req.incidents,
+        resources=req.resources,
+        shelters=req.shelters,
+        hospitals=req.hospitals,
+    )
 

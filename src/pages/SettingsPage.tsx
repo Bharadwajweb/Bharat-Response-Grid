@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings, Sun, Moon, Globe, Lock, Activity, ChevronRight, Check } from 'lucide-react';
+import { Settings, Sun, Moon, Globe, Lock, Activity, Check } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import { useIncidentStore } from '../store/incidentStore';
 import { Button } from '../components/ui/Button';
@@ -25,7 +25,7 @@ export const SettingsPage: React.FC = () => {
     setLanguage(lang);
   };
 
-  const apiLatency = Math.floor(Math.random() * 40) + 12;
+  const isConnected = connectionStatus === 'connected';
 
   return (
     <div className="flex flex-col min-h-full max-w-3xl mx-auto w-full">
@@ -173,14 +173,12 @@ export const SettingsPage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'API Health', value: 'Healthy', status: 'green' },
-                { label: 'API Latency', value: `${apiLatency}ms`, status: apiLatency < 50 ? 'green' : 'amber' },
-                { label: 'Socket Status', value: connectionStatus === 'connected' ? 'Connected' : 'Disconnected', status: connectionStatus === 'connected' ? 'green' : 'red' },
-                { label: 'Transport', value: 'WebSocket', status: 'green' },
+                { label: 'API Health', value: isConnected ? 'Healthy' : 'Offline', status: isConnected ? 'green' : 'amber' },
+                { label: 'Gateway Link', value: isConnected ? 'Active' : 'Disconnected', status: isConnected ? 'green' : 'red' },
+                { label: 'Socket Status', value: isConnected ? 'Connected' : 'Disconnected', status: isConnected ? 'green' : 'red' },
+                { label: 'Transport', value: 'WebSocket', status: isConnected ? 'green' : 'amber' },
                 { label: 'Current Room', value: 'National Command', status: 'blue' },
-                { label: 'Nodes Online', value: '3 / 3', status: 'green' },
-                { label: 'Messages Rx', value: '1,247', status: 'blue' },
-                { label: 'Messages Tx', value: '89', status: 'blue' },
+                { label: 'Mode', value: isConnected ? 'Live Gateway' : 'Offline Cache', status: isConnected ? 'green' : 'amber' },
               ].map((item) => (
                 <div key={item.label} className="px-3 py-3 rounded-lg bg-[#0D1828] border border-white/8">
                   <p className="text-xs text-slate-600 uppercase tracking-wider">{item.label}</p>

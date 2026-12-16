@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { BarChart3, Download, Calendar } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BarChart3, History, Clock, Download } from 'lucide-react';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement,
   PointElement, ArcElement, Title, Tooltip, Legend, Filler,
 } from 'chart.js';
 import { Bar, Line, Doughnut } from 'react-chartjs-2';
 import { MOCK_KPI, MOCK_TREND } from '../data/mockData';
+import { apiClient, type HistoricalDisasterItem } from '../services/apiClient';
 import { StatCard } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { LiveIndicator } from '../components/ui/Badge';
@@ -36,8 +37,21 @@ const TIME_FILTERS = ['24 HOURS', '7 DAYS', '30 DAYS'];
 
 export const AnalyticsCenterPage: React.FC = () => {
   const [timeFilter, setTimeFilter] = useState('7 DAYS');
+  const [historicalEvents, setHistoricalEvents] = useState<HistoricalDisasterItem[]>([]);
+  const [timelineEvents, setTimelineEvents] = useState<{ id: string; category: string; title: string; severity: string; timestamp: string; details: string }[]>([]);
   const kpi = MOCK_KPI;
   const trend = MOCK_TREND;
+
+  useEffect(() => {
+    apiClient.fetchHistoricalDisasters().then((r) => setHistoricalEvents(r.events)).catch(() => {
+      setHistoricalEvents([
+        { id: 'HIST-2018-KERALA', year: 2018, name: 'Kerala Monsoon Floods', type: 'flood', state: 'Kerala', peakRain24hMm: 398, affectedPopulation: 5400000, sheltersActivated: 3274, economicLossCrores: 31000 },
+        { id: 'HIST-2019-FANI', year: 2019, name: 'Cyclone Fani', type: 'cyclone', state: 'Odisha', peakWindKmh: 215, affectedPopulation: 1400000, sheltersActivated: 4800, economicLossCrores: 24176 },
+        { id: 'HIST-2023-MICHAUNG', year: 2023, name: 'Cyclone Michaung', type: 'cyclone', state: 'Andhra Pradesh / TN', peakWindKmh: 110, affectedPopulation: 650000, sheltersActivated: 310, economicLossCrores: 8500 },
+      ]);
+    });
+    apiClient.fetchOperationalTimeline().then((r) => setTimelineEvents(r.events)).catch(() => {});
+  }, []);
 
   // Chart data
   const trendChartData = {
@@ -104,7 +118,27 @@ export const AnalyticsCenterPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            <Button variant="outline" size="sm" icon={<Download size={13} />}>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Download size={13} />}
+              onClick={() => {
+                const report = {
+                  generatedAt: new Date().toISOString(),
+                  timeFilter,
+                  kpi,
+                  historicalEvents,
+                  timelineEvents,
+                };
+                const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `brg-situation-report-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
               Situation Report
             </Button>
           </div>
@@ -207,6 +241,52 @@ export const AnalyticsCenterPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* Historical Disaster Analytics & Chronological Timeline Reconstruction */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+              <History size={15} className="text-cyan-400" />
+              Historical Indian Disaster Benchmarks
+            </h3>
+            <div className="space-y-2 text-xs">
+              {historicalEvents.map((ev) => (
+                <div key={ev.id} className="p-2.5 rounded-lg bg-[#07111F] border border-white/8 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-slate-100">{ev.year} · {ev.name}</p>
+                    <p className="text-slate-400">{ev.state} · {ev.type.toUpperCase()} · Shelters: {ev.sheltersActivated.toLocaleString('en-IN')}</p>
+                  </div>
+                  <span className="font-mono text-amber-300 flex-shrink-0">
+                    {(ev.affectedPopulation / 1000).toFixed(0)}k affected
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+              <Clock size={15} className="text-amber-400" />
+              Disaster Timeline Reconstruction
+            </h3>
+            {timelineEvents.length === 0 ? (
+              <p className="text-xs text-slate-500">Connect Gateway API to stream unified incident, CAP alert, and road closure chronology.</p>
+            ) : (
+              <div className="space-y-2 text-xs max-h-64 overflow-y-auto">
+                {timelineEvents.map((t) => (
+                  <div key={t.id} className="p-2.5 rounded-lg bg-[#07111F] border border-white/8">
+                    <div className="flex justify-between text-[11px] text-slate-400">
+                      <span className="uppercase font-bold text-cyan-300">{t.category}</span>
+                      <span className="font-mono">{new Date(t.timestamp).toLocaleString('en-IN')}</span>
+                    </div>
+                    <p className="font-semibold text-slate-200 mt-0.5">{t.title}</p>
+                    <p className="text-slate-400">{t.details}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
