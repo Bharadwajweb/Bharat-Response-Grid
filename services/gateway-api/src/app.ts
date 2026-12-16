@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { config } from './config.js';
 import { alertsRouter } from './routes/alerts.js';
 import { authRouter } from './routes/auth.js';
+import { gisRouter } from './routes/gis.js';
 import { incidentsRouter } from './routes/incidents.js';
 import { intelligenceRouter } from './routes/intelligence.js';
 import { operationsRouter } from './routes/operations.js';
@@ -62,6 +63,7 @@ export function createApp() {
   app.use('/api/alerts', alertsRouter);
   app.use('/api/ops', operationsRouter);
   app.use('/api/intelligence', intelligenceRouter);
+  app.use('/api/gis', gisRouter);
 
   // Centralized error handler
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

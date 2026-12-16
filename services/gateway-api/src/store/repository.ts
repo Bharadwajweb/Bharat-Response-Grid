@@ -5,11 +5,13 @@ import { hashPassword } from '../security/crypto.js';
 import type {
   AuditLogRecord,
   CapAlertRecord,
+  GeofenceRecord,
   HospitalRecord,
   IncidentRecord,
   PublicUser,
   RefreshTokenRecord,
   ResourceRecord,
+  RoadClosureRecord,
   ShelterRecord,
   UserRecord,
 } from '../types.js';
@@ -29,6 +31,8 @@ class OperationalRepository {
   private resources = new Map<string, ResourceRecord>();
   private capAlerts = new Map<string, CapAlertRecord>();
   private auditLogs: AuditLogRecord[] = [];
+  private roadClosures = new Map<string, RoadClosureRecord>();
+  private geofences = new Map<string, GeofenceRecord>();
 
   constructor() {
     if (config.databaseUrl) {
@@ -267,6 +271,68 @@ class OperationalRepository {
       },
     ];
     for (const r of baseResources) this.resources.set(r.id, r);
+
+    const baseClosures: RoadClosureRecord[] = [
+      {
+        id: 'RC-001',
+        roadName: 'NH-166 Pandoh — Kullu Valley Corridor',
+        state: 'Himachal Pradesh',
+        district: 'Kullu',
+        reason: 'Slope failure landslide debris blocking both carriageways',
+        severity: 'high',
+        verified: true,
+        lat: 31.6378,
+        lng: 77.0652,
+        radiusKm: 3.5,
+        reportedAt: new Date(Date.now() - 3600_000 * 4).toISOString(),
+      },
+      {
+        id: 'RC-002',
+        roadName: 'Adyar Causeway Coastal Approach',
+        state: 'Tamil Nadu',
+        district: 'Chennai',
+        reason: 'River waterlogging > 1.2m',
+        severity: 'critical',
+        verified: true,
+        lat: 13.012,
+        lng: 80.245,
+        radiusKm: 1.5,
+        reportedAt: new Date(Date.now() - 3600_000 * 2).toISOString(),
+      },
+    ];
+    for (const c of baseClosures) this.roadClosures.set(c.id, c);
+
+    const baseGeofences: GeofenceRecord[] = [
+      {
+        id: 'GF-001',
+        name: 'Adyar Basin High-Inundation Perimeter',
+        hazardType: 'flood',
+        severity: 'critical',
+        polygon: [
+          [12.985, 80.2],
+          [13.03, 80.2],
+          [13.03, 80.265],
+          [12.985, 80.265],
+        ],
+        active: true,
+        createdAt: new Date(Date.now() - 3600_000 * 3).toISOString(),
+      },
+      {
+        id: 'GF-002',
+        name: 'Bapatla Coastal Cyclone Exclusion Zone',
+        hazardType: 'cyclone',
+        severity: 'critical',
+        polygon: [
+          [15.75, 80.35],
+          [16.05, 80.35],
+          [16.05, 80.72],
+          [15.75, 80.72],
+        ],
+        active: true,
+        createdAt: new Date(Date.now() - 3600_000 * 5).toISOString(),
+      },
+    ];
+    for (const g of baseGeofences) this.geofences.set(g.id, g);
   }
 
   async checkDbHealth(): Promise<'connected' | 'not_configured' | 'error'> {
@@ -418,6 +484,84 @@ class OperationalRepository {
 
   listAuditLogs(limit = 100): AuditLogRecord[] {
     return this.auditLogs.slice(0, limit);
+  }
+
+  // ─── Road Closures & Geofences ───
+  listRoadClosures(activeOnly = true): RoadClosureRecord[] {
+    const all = Array.from(this.roadClosures.values());
+    return activeOnly ? all.filter((c) => !c.clearedAt) : all;
+  }
+
+  createRoadClosure(closure: RoadClosureRecord): RoadClosureRecord {
+    this.roadClosures.set(closure.id, closure);
+    return closure;
+  }
+
+  clearRoadClosure(id: string): RoadClosureRecord | undefined {
+    const c = this.roadClosures.get(id);
+    if (!c) return undefined;
+    c.clearedAt = new Date().toISOString();
+    return c;
+  }
+
+  listGeofences(activeOnly = true): GeofenceRecord[] {
+    const all = Array.from(this.geofences.values());
+    return activeOnly ? all.filter((g) => g.active) : all;
+  }
+
+  createGeofence(geofence: GeofenceRecord): GeofenceRecord {
+    this.geofences.set(geofence.id, geofence);
+    return geofence;
+  }
+
+  buildOperationalTimeline(): {
+    id: string;
+    category: 'incident' | 'cap_alert' | 'road_closure' | 'audit';
+    title: string;
+    severity: string;
+    timestamp: string;
+    details: string;
+  }[] {
+    const events: {
+      id: string;
+      category: 'incident' | 'cap_alert' | 'road_closure' | 'audit';
+      title: string;
+      severity: string;
+      timestamp: string;
+      details: string;
+    }[] = [];
+
+    for (const inc of this.incidents.values()) {
+      events.push({
+        id: inc.id,
+        category: 'incident',
+        title: inc.title,
+        severity: inc.severity,
+        timestamp: inc.reportedAt,
+        details: `${inc.location.district}, ${inc.location.state} — Status: ${inc.status}`,
+      });
+    }
+    for (const alert of this.capAlerts.values()) {
+      events.push({
+        id: alert.identifier,
+        category: 'cap_alert',
+        title: `[CAP ${alert.isOfficial ? 'OFFICIAL' : 'ANALYTICAL'}] ${alert.headline}`,
+        severity: alert.severity.toLowerCase(),
+        timestamp: alert.sent,
+        details: alert.areaDesc,
+      });
+    }
+    for (const rc of this.roadClosures.values()) {
+      events.push({
+        id: rc.id,
+        category: 'road_closure',
+        title: `Road Closure: ${rc.roadName}`,
+        severity: rc.severity,
+        timestamp: rc.reportedAt,
+        details: rc.reason,
+      });
+    }
+    return events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }
 }
 

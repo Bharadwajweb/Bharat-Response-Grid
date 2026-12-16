@@ -7,6 +7,7 @@ import { IncidentManagementPage } from './pages/IncidentManagementPage';
 import { PipelinePage } from './pages/PipelinePage';
 import { EmergencyOperationsPage } from './pages/EmergencyOperationsPage';
 import { MapsTrackingPage } from './pages/MapsTrackingPage';
+import { EvacuationPlannerPage } from './pages/EvacuationPlannerPage';
 import { WeatherIntelligencePage } from './pages/WeatherIntelligencePage';
 import { ThreatSimulationPage } from './pages/ThreatSimulationPage';
 import { ResourceManagementPage } from './pages/ResourceManagementPage';
@@ -95,6 +96,7 @@ function App() {
           <Route path="pipeline" element={<PipelinePage />} />
           <Route path="operations" element={<EmergencyOperationsPage />} />
           <Route path="maps" element={<MapsTrackingPage />} />
+          <Route path="evacuation" element={<EvacuationPlannerPage />} />
           <Route path="weather" element={<WeatherIntelligencePage />} />
           <Route path="simulation" element={<ThreatSimulationPage />} />
           <Route path="resources" element={<ResourceManagementPage />} />

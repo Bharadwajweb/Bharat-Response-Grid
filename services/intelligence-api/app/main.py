@@ -10,8 +10,10 @@ from pydantic import BaseModel, Field
 
 from app.adapters.official_feeds import ADAPTER_REGISTRY
 from app.config import settings
+from app.engines.allocation import allocate_shelters_mcda
 from app.engines.anomaly import detect_observation_anomaly
 from app.engines.confidence import compute_data_confidence
+from app.engines.geospatial import cluster_spatial_points, point_in_polygon
 from app.engines.hazards import (
     analyze_cyclone_hazard,
     analyze_earthquake_event,
@@ -19,6 +21,7 @@ from app.engines.hazards import (
     analyze_flood_hazard,
 )
 from app.engines.risk import compute_explainable_risk
+from app.engines.routing import compute_evacuation_route
 from app.schemas import (
     AnomalyCheckRequest,
     AnomalyCheckResult,
@@ -154,4 +157,71 @@ async def earthquake_analyze(req: EarthquakeAnalyzeRequest) -> dict[str, Any]:
 @app.post("/api/v1/hazards/fire/analyze")
 async def fire_analyze(req: FireHotspotsRequest) -> dict[str, Any]:
     return analyze_fire_hotspots(req.hotspots, req.cluster_radius_km)
+
+
+class EvacuationRouteRequest(BaseModel):
+    origin_lat: float = Field(..., ge=-90.0, le=90.0)
+    origin_lng: float = Field(..., ge=-180.0, le=180.0)
+    dest_lat: float = Field(..., ge=-90.0, le=90.0)
+    dest_lng: float = Field(..., ge=-180.0, le=180.0)
+    road_closures: list[dict[str, Any]] = Field(default_factory=list)
+    hazard_zones: list[dict[str, Any]] = Field(default_factory=list)
+    road_conditions_verified: bool = False
+
+
+class ShelterAllocationRequest(BaseModel):
+    origin_lat: float = Field(..., ge=-90.0, le=90.0)
+    origin_lng: float = Field(..., ge=-180.0, le=180.0)
+    evacuee_demand: int = Field(default=500, ge=1)
+    shelters: list[dict[str, Any]] = Field(default_factory=list)
+    hospitals: list[dict[str, Any]] = Field(default_factory=list)
+    hazard_zones: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class SpatialClusterRequest(BaseModel):
+    points: list[dict[str, Any]]
+    radius_km: float = Field(default=25.0, gt=0.0, le=500.0)
+
+
+class GeofenceCheckRequest(BaseModel):
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    polygon: list[tuple[float, float]] = Field(..., min_length=3)
+
+
+@app.post("/api/v1/routing/evacuate")
+async def route_evacuate(req: EvacuationRouteRequest) -> dict[str, Any]:
+    return await compute_evacuation_route(
+        origin_lat=req.origin_lat,
+        origin_lng=req.origin_lng,
+        dest_lat=req.dest_lat,
+        dest_lng=req.dest_lng,
+        road_closures=req.road_closures,
+        hazard_zones=req.hazard_zones,
+        road_conditions_verified=req.road_conditions_verified,
+    )
+
+
+@app.post("/api/v1/evacuation/allocate-shelters")
+async def allocate_shelters(req: ShelterAllocationRequest) -> dict[str, Any]:
+    return allocate_shelters_mcda(
+        origin_lat=req.origin_lat,
+        origin_lng=req.origin_lng,
+        evacuee_demand=req.evacuee_demand,
+        shelters=req.shelters,
+        hospitals=req.hospitals,
+        hazard_zones=req.hazard_zones,
+    )
+
+
+@app.post("/api/v1/gis/cluster")
+async def gis_cluster(req: SpatialClusterRequest) -> dict[str, Any]:
+    clusters = cluster_spatial_points(req.points, req.radius_km)
+    return {"cluster_count": len(clusters), "clusters": clusters}
+
+
+@app.post("/api/v1/gis/geofence/check")
+async def gis_geofence_check(req: GeofenceCheckRequest) -> dict[str, Any]:
+    inside = point_in_polygon(req.lat, req.lng, req.polygon)
+    return {"inside": inside}
 

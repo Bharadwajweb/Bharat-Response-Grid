@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, AlertTriangle, Radio, Map, Cloud, Zap, Package,
   MessageSquare, BarChart3, Users, User, Settings, Shield, ChevronLeft,
-  ChevronRight, LogOut, X, Activity, Workflow
+  ChevronRight, LogOut, X, Activity, Workflow, Route
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/appStore';
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { to: '/pipeline', icon: Workflow, label: 'nav.pipeline', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
   { to: '/operations', icon: Radio, label: 'nav.operations', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator'] },
   { to: '/maps', icon: Map, label: 'nav.maps', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
+  { to: '/evacuation', icon: Route, label: 'nav.evacuation', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
   { to: '/weather', icon: Cloud, label: 'nav.weather', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
   { to: '/simulation', icon: Zap, label: 'nav.simulation', roles: ['national_admin', 'state_officer', 'state_admin'] },
   { to: '/resources', icon: Package, label: 'nav.resources', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'resource_manager', 'medical_coordinator'] },

@@ -29,6 +29,85 @@ export interface CapAlertPayload {
   acknowledgedBy: { userId: string; userName: string; acknowledgedAt: string }[];
 }
 
+export interface RoadClosureItem {
+  id: string;
+  roadName: string;
+  state: string;
+  district: string;
+  reason: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  verified: boolean;
+  lat: number;
+  lng: number;
+  radiusKm: number;
+  reportedAt: string;
+}
+
+export interface GeofenceItem {
+  id: string;
+  name: string;
+  hazardType: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  polygon: [number, number][];
+  active: boolean;
+  createdAt: string;
+}
+
+export interface EvacuationRouteResponse {
+  engine: string;
+  route_verification_status: 'VERIFIED_SAFE' | 'UNVERIFIED';
+  warning: string | null;
+  distance_km: number | null;
+  duration_min: number | null;
+  coordinates: [number, number][];
+  hazard_conflicts: string[];
+  road_conditions_verified: boolean;
+}
+
+export interface ShelterAllocationResponse {
+  evacuee_demand: number;
+  total_available_capacity: number;
+  capacity_deficit: number;
+  sufficient_capacity: boolean;
+  ranked_shelters: {
+    shelter_id: string;
+    name: string;
+    mcda_score: number;
+    remaining_capacity: number;
+    capacity: number;
+    occupancy: number;
+    distance_km: number;
+    estimated_travel_min: number;
+    nearest_hospital: { id: string; name: string; distance_km: number; available_beds: number } | null;
+    hazard_notes: string[];
+    criteria_breakdown: Record<string, number>;
+    coordinates: { lat: number; lng: number };
+  }[];
+  allocation_plan: {
+    shelter_id: string;
+    shelter_name: string;
+    assigned_evacuees: number;
+    mcda_score: number;
+    distance_km: number;
+  }[];
+  rejected_shelters: { id: string; name: string; reason: string }[];
+  methodology: string;
+}
+
+export interface HospitalItem {
+  id: string;
+  name: string;
+  state: string;
+  district: string;
+  coordinates: { lat: number; lng: number };
+  totalBeds: number;
+  availableBeds: number;
+  icuBedsAvailable: number;
+  traumaLevel: string;
+  oxygenStatus: 'adequate' | 'low' | 'critical';
+  status: string;
+}
+
 export interface ObservationEnvelope {
   source: string;
   feed_status: 'LIVE' | 'CACHED' | 'SIMULATED' | 'STALE' | 'OFFLINE';
@@ -162,6 +241,48 @@ class ApiClient {
 
   async fetchOfficialFeed(source: string, lat: number, lng: number): Promise<ObservationEnvelope> {
     return this.request(`/api/intelligence/feeds/${encodeURIComponent(source)}?lat=${lat}&lng=${lng}`);
+  }
+
+  async fetchRoadClosures(): Promise<{ roadClosures: RoadClosureItem[] }> {
+    return this.request('/api/gis/road-closures');
+  }
+
+  async fetchGeofences(): Promise<{ geofences: GeofenceItem[] }> {
+    return this.request('/api/gis/geofences');
+  }
+
+  async fetchHospitals(): Promise<{ hospitals: HospitalItem[] }> {
+    return this.request('/api/ops/hospitals');
+  }
+
+  async computeEvacuationRoute(payload: {
+    originLat: number;
+    originLng: number;
+    destLat: number;
+    destLng: number;
+    roadConditionsVerified?: boolean;
+  }): Promise<EvacuationRouteResponse> {
+    return this.request('/api/gis/evacuation/route', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async allocateShelters(payload: {
+    originLat: number;
+    originLng: number;
+    evacueeDemand: number;
+  }): Promise<ShelterAllocationResponse> {
+    return this.request('/api/gis/evacuation/allocate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async fetchOperationalTimeline(): Promise<{
+    events: { id: string; category: string; title: string; severity: string; timestamp: string; details: string }[];
+  }> {
+    return this.request('/api/gis/timeline');
   }
 }
 

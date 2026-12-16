@@ -157,3 +157,29 @@ export interface AuditLogRecord {
   createdAt: string;
 }
 
+export interface RoadClosureRecord {
+  id: string;
+  roadName: string;
+  state: string;
+  district: string;
+  reason: string;
+  severity: Severity;
+  verified: boolean;
+  lat: number;
+  lng: number;
+  radiusKm: number;
+  reportedAt: string;
+  clearedAt?: string;
+}
+
+export interface GeofenceRecord {
+  id: string;
+  name: string;
+  hazardType: string;
+  severity: Severity;
+  polygon: [number, number][];
+  active: boolean;
+  createdAt: string;
+  expiresAt?: string;
+}
+

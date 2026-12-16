@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   MapContainer,
   TileLayer,
   CircleMarker,
   Circle,
   Marker,
+  Polygon,
   Popup,
   useMap,
 } from 'react-leaflet';
@@ -16,23 +18,24 @@ import {
   X,
   MapPin,
   Users,
-  Home,
-  Package,
-  Shield,
   Maximize2,
   Minimize2,
   Plus,
   Minus,
   AlertTriangle,
-  Compass,
   Radio,
-  Clock,
   Sparkles,
-  RefreshCw,
+  Search,
+  Play,
+  Pause,
+  Route,
 } from 'lucide-react';
 import { useIncidentStore } from '../store/incidentStore';
 import { MOCK_SHELTERS, MOCK_TEAMS, MOCK_RESOURCES } from '../data/mockData';
-import { SeverityBadge, StatusBadge, TypeBadge, LiveIndicator } from '../components/ui/Badge';
+import { INDIA_GAZETTEER, INDIA_STATE_BOUNDARIES } from '../data/indiaBoundaries';
+import { clusterIncidents } from '../utils/gisMath';
+import { apiClient, type GeofenceItem, type HospitalItem, type RoadClosureItem } from '../services/apiClient';
+import { SeverityBadge, StatusBadge, TypeBadge } from '../components/ui/Badge';
 import { ProgressBar } from '../components/ui/Card';
 import { brgSocket } from '../utils/socket';
 import type { Incident, Shelter, Team, Resource, Severity } from '../types';
@@ -193,16 +196,28 @@ interface Selection {
 }
 
 export const MapsTrackingPage: React.FC = () => {
+  const navigate = useNavigate();
   const { incidents, addIncident, updateIncident } = useIncidentStore();
   const [shelters, setShelters] = useState<Shelter[]>(MOCK_SHELTERS);
   const [teams, setTeams] = useState<Team[]>(MOCK_TEAMS);
   const [resources, setResources] = useState<Resource[]>(MOCK_RESOURCES);
+  const [roadClosures, setRoadClosures] = useState<RoadClosureItem[]>([]);
+  const [geofences, setGeofences] = useState<GeofenceItem[]>([]);
+  const [hospitals, setHospitals] = useState<HospitalItem[]>([]);
+  const [usgsQuakes, setUsgsQuakes] = useState<{ id: string; lat: number; lng: number; mag: number; place: string }[]>([]);
+  const [usgsStatus, setUsgsStatus] = useState<'LIVE' | 'OFFLINE'>('OFFLINE');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string | null>(null);
 
-  // Map Tile Style: Standard OpenStreetMap (Primary requirement) vs Dark OSM
-  const [tileProvider, setTileProvider] = useState<'osm' | 'dark'>('osm');
+  // Geographic search & clustering & playback
+  const [geoQuery, setGeoQuery] = useState('');
+  const [clusteringEnabled, setClusteringEnabled] = useState(true);
+  const [playbackStep, setPlaybackStep] = useState(100);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  // Map Tile Style: Standard OpenStreetMap vs Dark OSM
+  const [tileProvider, setTileProvider] = useState<'osm' | 'dark'>('dark');
 
   // Map Layer Toggles
   const [layers, setLayers] = useState({
@@ -211,6 +226,11 @@ export const MapsTrackingPage: React.FC = () => {
     teams: true,
     resources: true,
     threatZones: true,
+    boundaries: true,
+    geofences: true,
+    roadClosures: true,
+    hospitals: true,
+    earthquakes: true,
   });
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -303,6 +323,64 @@ export const MapsTrackingPage: React.FC = () => {
     };
   }, [addIncident, updateIncident]);
 
+  // Fetch Phase 2 GIS overlays (closures, geofences, hospitals, USGS feed)
+  useEffect(() => {
+    let active = true;
+    const loadOverlays = async () => {
+      try {
+        const [rcRes, gfRes, hospRes] = await Promise.all([
+          apiClient.fetchRoadClosures(),
+          apiClient.fetchGeofences(),
+          apiClient.fetchHospitals(),
+        ]);
+        if (!active) return;
+        setRoadClosures(rcRes.roadClosures);
+        setGeofences(gfRes.geofences);
+        setHospitals(hospRes.hospitals);
+      } catch {
+        // Gateway offline — leave empty rather than inventing closures
+      }
+
+      try {
+        const eqRes = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');
+        if (!eqRes.ok) throw new Error('USGS error');
+        const gj = (await eqRes.json()) as {
+          features?: { id: string; properties: { mag: number; place: string }; geometry: { coordinates: [number, number, number] } }[];
+        };
+        if (!active) return;
+        const indiaQuakes = (gj.features || [])
+          .filter((f) => {
+            const [lng, lat] = f.geometry?.coordinates || [0, 0];
+            return lat >= 5 && lat <= 38.5 && lng >= 65 && lng <= 99;
+          })
+          .map((f) => ({
+            id: f.id,
+            lat: f.geometry.coordinates[1],
+            lng: f.geometry.coordinates[0],
+            mag: f.properties.mag ?? 0,
+            place: f.properties.place || 'India Tectonic Belt',
+          }));
+        setUsgsQuakes(indiaQuakes);
+        setUsgsStatus('LIVE');
+      } catch {
+        if (active) setUsgsStatus('OFFLINE');
+      }
+    };
+    void loadOverlays();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Time-based playback timer
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = setInterval(() => {
+      setPlaybackStep((prev) => (prev >= 100 ? 10 : prev + 10));
+    }, 900);
+    return () => clearInterval(timer);
+  }, [isPlaying]);
+
   // Teams with coordinates
   const teamsWithCoords = useMemo(
     () => teams.filter((t) => t.currentLocation && t.currentLocation.lat && t.currentLocation.lng),
@@ -315,11 +393,37 @@ export const MapsTrackingPage: React.FC = () => {
     [resources]
   );
 
-  // Active Incidents
-  const activeIncidents = useMemo(
-    () => incidents.filter((i) => i.status !== 'resolved'),
-    [incidents]
+  // Active Incidents filtered by time-playback scrubber
+  const activeIncidents = useMemo(() => {
+    const base = incidents.filter((i) => i.status !== 'resolved');
+    if (playbackStep >= 100 || base.length <= 1) return base;
+    const sorted = [...base].sort((a, b) => new Date(a.reportedAt).getTime() - new Date(b.reportedAt).getTime());
+    const count = Math.max(1, Math.ceil((playbackStep / 100) * sorted.length));
+    return sorted.slice(0, count);
+  }, [incidents, playbackStep]);
+
+  const incidentClusters = useMemo(
+    () => clusterIncidents(activeIncidents, 60),
+    [activeIncidents],
   );
+
+  const searchResults = useMemo(() => {
+    const q = geoQuery.trim().toLowerCase();
+    if (!q) return [];
+    const gaz = INDIA_GAZETTEER.filter(
+      (g) => g.name.toLowerCase().includes(q) || g.state.toLowerCase().includes(q),
+    ).map((g) => ({ label: `${g.name} (${g.state})`, lat: g.lat, lng: g.lng, zoom: g.zoom, kind: g.type }));
+    const incs = activeIncidents
+      .filter((i) => i.title.toLowerCase().includes(q) || i.location.district.toLowerCase().includes(q))
+      .map((i) => ({
+        label: `${i.id}: ${i.location.district}`,
+        lat: i.location.coordinates.lat,
+        lng: i.location.coordinates.lng,
+        zoom: 12,
+        kind: 'incident',
+      }));
+    return [...incs, ...gaz].slice(0, 6);
+  }, [geoQuery, activeIncidents]);
 
   // Threat Zones derived from active incidents
   const threatZones = useMemo(() => {
@@ -367,14 +471,51 @@ export const MapsTrackingPage: React.FC = () => {
     >
       {/* ─── Minimal Floating Map Controls Bar (Left Top) ─── */}
       <div className="absolute top-3 left-3 z-[1000] flex flex-col gap-2 pointer-events-auto">
+        {/* Geographic Search */}
+        <div className="bg-[#07111F]/95 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md p-2 w-56 sm:w-64">
+          <div className="relative flex items-center">
+            <Search size={13} className="text-slate-500 absolute left-2.5" />
+            <input
+              type="text"
+              value={geoQuery}
+              onChange={(e) => setGeoQuery(e.target.value)}
+              placeholder="Search state, city, incident..."
+              className="w-full bg-[#0D1828] border border-white/10 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500/50"
+            />
+          </div>
+          {searchResults.length > 0 && (
+            <div className="mt-1.5 max-h-40 overflow-y-auto divide-y divide-white/5">
+              {searchResults.map((res, idx) => (
+                <button
+                  key={`${res.label}-${idx}`}
+                  onClick={() => {
+                    mapInstanceRef.current?.flyTo([res.lat, res.lng], res.zoom, { duration: 0.9 });
+                    setGeoQuery('');
+                  }}
+                  className="w-full text-left px-2 py-1.5 text-[11px] text-slate-300 hover:bg-white/8 flex items-center justify-between"
+                >
+                  <span className="truncate">{res.label}</span>
+                  <span className="text-[10px] uppercase text-cyan-400 ml-2">{res.kind}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Layer Toggle Bar */}
-        <div className="bg-[#07111F]/95 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md p-2 flex flex-col gap-1.5 w-52 sm:w-60">
+        <div className="bg-[#07111F]/95 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md p-2 flex flex-col gap-1.5 w-56 sm:w-64">
           <div className="flex items-center justify-between px-2 py-1 border-b border-white/10">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 uppercase tracking-wider">
               <Layers size={13} className="text-blue-400" />
-              <span>Operational Layers</span>
+              <span>GIS Layers</span>
             </div>
-            <LiveIndicator />
+            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+              usgsStatus === 'LIVE'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : 'bg-slate-500/15 text-slate-400 border-white/10'
+            }`}>
+              USGS {usgsStatus}
+            </span>
           </div>
 
           <div className="space-y-1 pt-1 text-xs">
@@ -457,6 +598,56 @@ export const MapsTrackingPage: React.FC = () => {
               </div>
               <span className="font-mono text-[11px] font-semibold">{threatZones.length}</span>
             </button>
+
+            <button
+              onClick={() => toggleLayer('boundaries')}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
+                layers.boundaries ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25' : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span>State Boundaries</span>
+              <span className="font-mono text-[11px]">{INDIA_STATE_BOUNDARIES.length}</span>
+            </button>
+
+            <button
+              onClick={() => toggleLayer('geofences')}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
+                layers.geofences ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25' : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span>Hazard Geofences</span>
+              <span className="font-mono text-[11px]">{geofences.length}</span>
+            </button>
+
+            <button
+              onClick={() => toggleLayer('roadClosures')}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
+                layers.roadClosures ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25' : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span>Road Closures</span>
+              <span className="font-mono text-[11px]">{roadClosures.length}</span>
+            </button>
+
+            <button
+              onClick={() => toggleLayer('earthquakes')}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
+                layers.earthquakes ? 'bg-purple-500/15 text-purple-300 border border-purple-500/25' : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span>USGS Seismic</span>
+              <span className="font-mono text-[11px]">{usgsQuakes.length}</span>
+            </button>
+
+            <button
+              onClick={() => setClusteringEnabled((v) => !v)}
+              className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-all ${
+                clusteringEnabled ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/25' : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span>Spatial Clustering</span>
+              <span className="font-mono text-[10px]">{clusteringEnabled ? 'ON' : 'OFF'}</span>
+            </button>
           </div>
 
           {/* Map Tile Style Switcher */}
@@ -503,19 +694,45 @@ export const MapsTrackingPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ─── Severity Legend (Bottom Left) ─── */}
-      <div className="absolute bottom-3 left-3 z-[1000] pointer-events-auto bg-[#07111F]/90 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md px-3 py-2 flex items-center gap-3 text-xs">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Severity:</span>
-        <div className="flex items-center gap-2.5">
-          {(['critical', 'high', 'medium', 'low'] as Severity[]).map((sev) => (
-            <div key={sev} className="flex items-center gap-1.5">
-              <span
-                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                style={{ backgroundColor: SEVERITY_COLORS[sev] }}
-              />
-              <span className="text-[11px] text-slate-300 capitalize">{sev}</span>
-            </div>
-          ))}
+      {/* ─── Time-Based Event Playback & Severity Legend (Bottom) ─── */}
+      <div className="absolute bottom-3 left-3 right-3 z-[1000] pointer-events-none flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto bg-[#07111F]/90 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md px-3 py-2 flex items-center gap-3 text-xs">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Severity:</span>
+          <div className="flex items-center gap-2.5">
+            {(['critical', 'high', 'medium', 'low'] as Severity[]).map((sev) => (
+              <div key={sev} className="flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: SEVERITY_COLORS[sev] }}
+                />
+                <span className="text-[11px] text-slate-300 capitalize">{sev}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="pointer-events-auto bg-[#07111F]/90 border border-white/15 rounded-xl shadow-2xl backdrop-blur-md px-3 py-2 flex items-center gap-2.5 text-xs">
+          <button
+            onClick={() => setIsPlaying((p) => !p)}
+            className="p-1 rounded bg-blue-600/20 text-blue-300 hover:bg-blue-600/35 border border-blue-500/30"
+            title={isPlaying ? 'Pause playback' : 'Play incident timeline'}
+          >
+            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+          </button>
+          <span className="text-[11px] text-slate-400 font-medium">Timeline Playback</span>
+          <input
+            type="range"
+            min={10}
+            max={100}
+            step={10}
+            value={playbackStep}
+            onChange={(e) => {
+              setIsPlaying(false);
+              setPlaybackStep(parseInt(e.target.value, 10));
+            }}
+            className="w-24 accent-cyan-400"
+          />
+          <span className="font-mono text-[11px] text-cyan-300">{playbackStep}%</span>
         </div>
       </div>
 
@@ -555,6 +772,96 @@ export const MapsTrackingPage: React.FC = () => {
             />
           )}
 
+          {/* ─── Layer: India State Boundaries (GeoJSON Polygons) ─── */}
+          {layers.boundaries &&
+            INDIA_STATE_BOUNDARIES.map((st) => (
+              <Polygon
+                key={st.code}
+                positions={st.coordinates}
+                pathOptions={{ color: '#6366F1', fillColor: '#6366F1', fillOpacity: 0.04, weight: 1, dashArray: '4 4' }}
+              >
+                <Popup>
+                  <div className="p-1 text-xs">
+                    <p className="font-bold text-indigo-300">{st.name} ({st.code})</p>
+                    <p className="text-[11px] text-slate-400">{st.zone}</p>
+                  </div>
+                </Popup>
+              </Polygon>
+            ))}
+
+          {/* ─── Layer: Active Geofences ─── */}
+          {layers.geofences &&
+            geofences.map((gf) => (
+              <Polygon
+                key={gf.id}
+                positions={gf.polygon}
+                pathOptions={{ color: '#F43F5E', fillColor: '#F43F5E', fillOpacity: 0.14, weight: 1.5 }}
+              >
+                <Popup>
+                  <div className="p-1 text-xs">
+                    <p className="font-bold text-rose-300">Geofence: {gf.name}</p>
+                    <p className="text-[11px] text-slate-400">Hazard: {gf.hazardType} · {gf.severity}</p>
+                  </div>
+                </Popup>
+              </Polygon>
+            ))}
+
+          {/* ─── Layer: Road Closures ─── */}
+          {layers.roadClosures &&
+            roadClosures.map((rc) => (
+              <Circle
+                key={rc.id}
+                center={[rc.lat, rc.lng]}
+                radius={rc.radiusKm * 1000}
+                pathOptions={{ color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 0.25, weight: 2 }}
+              >
+                <Popup>
+                  <div className="p-1 text-xs">
+                    <p className="font-bold text-amber-300">Road Closure: {rc.roadName}</p>
+                    <p className="text-[11px] text-slate-300">{rc.reason}</p>
+                  </div>
+                </Popup>
+              </Circle>
+            ))}
+
+          {/* ─── Layer: Hospitals ─── */}
+          {layers.hospitals &&
+            hospitals.map((h) => (
+              <CircleMarker
+                key={h.id}
+                center={[h.coordinates.lat, h.coordinates.lng]}
+                radius={7}
+                pathOptions={{ color: '#FFFFFF', fillColor: '#0284C7', fillOpacity: 0.9, weight: 1.5 }}
+              >
+                <Popup>
+                  <div className="p-1 text-xs">
+                    <p className="font-bold text-sky-300">Hospital: {h.name}</p>
+                    <p className="text-[11px] text-slate-300">
+                      Available Beds: {h.availableBeds} · ICU: {h.icuBedsAvailable}
+                    </p>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            ))}
+
+          {/* ─── Layer: Live USGS Seismic Events ─── */}
+          {layers.earthquakes &&
+            usgsQuakes.map((eq) => (
+              <CircleMarker
+                key={eq.id}
+                center={[eq.lat, eq.lng]}
+                radius={Math.max(5, eq.mag * 2.5)}
+                pathOptions={{ color: '#C084FC', fillColor: '#9333EA', fillOpacity: 0.55, weight: 1.5 }}
+              >
+                <Popup>
+                  <div className="p-1 text-xs">
+                    <p className="font-bold text-purple-300">USGS M{eq.mag.toFixed(1)} Earthquake</p>
+                    <p className="text-[11px] text-slate-300">{eq.place}</p>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            ))}
+
           {/* ─── Layer: Threat Zones (Buffer Polygons / Circles) ─── */}
           {layers.threatZones &&
             threatZones.map((tz) => (
@@ -584,8 +891,63 @@ export const MapsTrackingPage: React.FC = () => {
               </React.Fragment>
             ))}
 
-          {/* ─── Layer: Incidents Markers ─── */}
-          {layers.incidents &&
+          {/* ─── Layer: Incidents Markers (Clustered or Individual) ─── */}
+          {layers.incidents && clusteringEnabled &&
+            incidentClusters.map((clu) => {
+              if (clu.incidents.length === 1) {
+                const inc = clu.incidents[0];
+                const color = SEVERITY_COLORS[inc.severity];
+                return (
+                  <CircleMarker
+                    key={inc.id}
+                    center={[inc.location.coordinates.lat, inc.location.coordinates.lng]}
+                    radius={inc.severity === 'critical' ? 14 : 10}
+                    pathOptions={{ color: '#FFFFFF', fillColor: color, fillOpacity: 0.9, weight: 2 }}
+                    eventHandlers={{ click: () => setSelection({ type: 'incident', item: inc }) }}
+                  >
+                    <Popup>
+                      <div className="p-1 min-w-[200px]">
+                        <h4 className="text-xs font-bold text-slate-100">{inc.title}</h4>
+                        <p className="text-[11px] text-slate-400">{inc.location.district}, {inc.location.state}</p>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+                );
+              }
+              const cluColor = SEVERITY_COLORS[clu.maxSeverity];
+              return (
+                <CircleMarker
+                  key={clu.id}
+                  center={clu.centroid}
+                  radius={18}
+                  pathOptions={{ color: '#FFFFFF', fillColor: cluColor, fillOpacity: 0.85, weight: 2.5 }}
+                >
+                  <Popup>
+                    <div className="p-1 min-w-[210px] text-xs">
+                      <p className="font-bold text-slate-100 mb-1">
+                        Spatial Cluster ({clu.incidents.length} Incidents)
+                      </p>
+                      <p className="text-[11px] text-slate-400 mb-1.5">
+                        Total Exposed: {clu.totalAffected.toLocaleString('en-IN')}
+                      </p>
+                      <div className="space-y-1">
+                        {clu.incidents.map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => setSelection({ type: 'incident', item: m })}
+                            className="block w-full text-left text-[11px] text-blue-300 hover:underline"
+                          >
+                            {m.id} · {m.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </Popup>
+                </CircleMarker>
+              );
+            })}
+
+          {layers.incidents && !clusteringEnabled &&
             activeIncidents.map((inc) => {
               const color = SEVERITY_COLORS[inc.severity];
               const isCritical = inc.severity === 'critical';
@@ -761,7 +1123,12 @@ export const MapsTrackingPage: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {selection.type === 'incident' && <IncidentPanel incident={selection.item as Incident} />}
+              {selection.type === 'incident' && (
+                <IncidentPanel
+                  incident={selection.item as Incident}
+                  onPlanEvacuation={(id) => navigate(`/evacuation?incidentId=${encodeURIComponent(id)}`)}
+                />
+              )}
               {selection.type === 'shelter' && <ShelterPanel shelter={selection.item as Shelter} />}
               {selection.type === 'team' && <TeamPanel team={selection.item as Team} />}
               {selection.type === 'resource' && <ResourcePanel resource={selection.item as Resource} />}
@@ -775,7 +1142,10 @@ export const MapsTrackingPage: React.FC = () => {
 };
 
 // ─── Detail Panels ───
-const IncidentPanel: React.FC<{ incident: Incident }> = ({ incident }) => (
+const IncidentPanel: React.FC<{ incident: Incident; onPlanEvacuation: (id: string) => void }> = ({
+  incident,
+  onPlanEvacuation,
+}) => (
   <div className="space-y-3.5">
     <div className="flex items-center gap-2 flex-wrap">
       <SeverityBadge severity={incident.severity} size="md" />
@@ -784,6 +1154,14 @@ const IncidentPanel: React.FC<{ incident: Incident }> = ({ incident }) => (
     </div>
 
     <h3 className="text-sm font-bold text-slate-100 leading-snug">{incident.title}</h3>
+
+    <button
+      onClick={() => onPlanEvacuation(incident.id)}
+      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/35 text-xs font-semibold text-cyan-300 transition-colors"
+    >
+      <Route size={14} />
+      Plan Evacuation & Allocate Shelters
+    </button>
 
     <div className="p-2.5 rounded-lg bg-white/4 border border-white/8 space-y-1.5 text-xs">
       <div className="flex items-center gap-1.5 text-slate-300">

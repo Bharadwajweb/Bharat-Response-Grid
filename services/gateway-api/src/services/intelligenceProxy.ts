@@ -75,3 +75,63 @@ export async function proxyRiskAssessment(body: unknown): Promise<{ ok: boolean;
   }
 }
 
+export async function proxyEvacuationRoute(body: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(`${config.intelligenceApiUrl}/api/v1/routing/evacuate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await res.json();
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 503,
+      data: {
+        engine: 'offline',
+        route_verification_status: 'UNVERIFIED',
+        road_conditions_verified: false,
+        warning:
+          'UNVERIFIED / OFFLINE: Evacuation routing engine is unreachable. Do not dispatch without manual road verification.',
+        distance_km: null,
+        duration_min: null,
+        coordinates: [],
+        hazard_conflicts: [],
+        detail: err instanceof Error ? err.message : 'Connection failed',
+      },
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function proxyShelterAllocation(body: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(`${config.intelligenceApiUrl}/api/v1/evacuation/allocate-shelters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await res.json();
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 503,
+      data: {
+        error: 'Shelter allocation MCDA engine offline',
+        detail: err instanceof Error ? err.message : 'Connection failed',
+      },
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
