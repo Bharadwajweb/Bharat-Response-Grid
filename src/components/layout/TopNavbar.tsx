@@ -38,7 +38,7 @@ export const TopNavbar: React.FC = () => {
     : <WifiOff size={13} className="text-red-500 animate-pulse" />;
 
   return (
-    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 border-b border-white/8 bg-[#07111F]/95 backdrop-blur-sm sticky top-0 z-30">
+    <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 border-b border-white/10 bg-[#07111F]/75 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.3)] sticky top-0 z-30">
       {/* Left: Mobile menu + Command info */}
       <div className="flex items-center gap-3">
         {/* Mobile hamburger */}

@@ -79,13 +79,13 @@ export const CommandOverviewPage: React.FC = () => {
 
   return (
     <div className="flex flex-col min-h-full">
-      {/* Page Header */}
-      <div className="px-6 py-4 border-b border-white/6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#07111F]">
+      {/* Page Header — Glass Finish */}
+      <div className="px-6 py-5 border-b border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#07111F]/60 backdrop-blur-md">
         <div>
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-xl font-bold text-slate-100">{t('dashboard.title')}</h1>
+          <div className="flex items-center gap-3 mb-1.5">
+            <h1 className="text-xl font-extrabold text-white tracking-tight">{t('dashboard.title')}</h1>
             <LiveIndicator />
-            <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-blue-500/15 text-blue-400 border border-blue-500/30 uppercase tracking-wider">
+            <span className="text-xs px-2.5 py-0.5 rounded-lg font-bold bg-blue-500/12 text-blue-300 border border-blue-500/28 uppercase tracking-wider backdrop-blur-sm">
               {activeCommandLevel} Command EOC
             </span>
           </div>
@@ -93,11 +93,11 @@ export const CommandOverviewPage: React.FC = () => {
             {t('dashboard.subtitle')} · Monitoring {currentUser?.stateAssigned || 'All India Grid'}
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-500">
+        <div className="flex items-center gap-2 text-xs text-slate-400 bg-white/[0.04] backdrop-blur-sm border border-white/8 rounded-xl px-3.5 py-2">
           <RefreshCw size={12} className="text-slate-500" />
           <span>Synced {formatTimeAgo(lastSync.toISOString())}</span>
           <span className="text-slate-700">·</span>
-          <span>IST {lastSync.toLocaleTimeString('en-IN', { hour12: false })}</span>
+          <span className="font-mono-data tabular-nums">IST {lastSync.toLocaleTimeString('en-IN', { hour12: false })}</span>
         </div>
       </div>
 
@@ -106,8 +106,11 @@ export const CommandOverviewPage: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl border border-red-500/30 bg-gradient-to-r from-red-950/40 via-[#0D1828] to-amber-950/20 p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-lg shadow-red-950/20"
+          className="relative rounded-2xl border border-red-500/30 overflow-hidden backdrop-blur-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl shadow-red-950/30"
         >
+          {/* Glass red alert bg */}
+          <div className="absolute inset-0 bg-gradient-to-r from-red-950/50 via-[#0D1828]/80 to-amber-950/25" />
+          <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-red-400/30 to-transparent" />
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-lg bg-red-500/20 border border-red-500/40 flex items-center justify-center flex-shrink-0 mt-0.5">
               <Siren size={20} className="text-red-400 animate-pulse" />

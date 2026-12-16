@@ -4,6 +4,7 @@ import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
 import { CommandOverviewPage } from './pages/CommandOverviewPage';
 import { IncidentManagementPage } from './pages/IncidentManagementPage';
+import { PipelinePage } from './pages/PipelinePage';
 import { EmergencyOperationsPage } from './pages/EmergencyOperationsPage';
 import { MapsTrackingPage } from './pages/MapsTrackingPage';
 import { WeatherIntelligencePage } from './pages/WeatherIntelligencePage';
@@ -15,6 +16,8 @@ import { CitizenPortalPage } from './pages/CitizenPortalPage';
 import { UserManagementPage } from './pages/UserManagementPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useAppStore } from './store/appStore';
+import { brgSocket } from './utils/socket';
+import type { ConnectionStatus } from './types';
 import './i18n';
 
 // Profile page (simple)
@@ -55,13 +58,21 @@ const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 function App() {
-  const { theme } = useAppStore();
+  const { theme, setConnectionStatus } = useAppStore();
 
   // Apply theme class on body
   React.useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.classList.toggle('light', theme === 'light');
   }, [theme]);
+
+  // Sync WebSocket connection status to global store
+  React.useEffect(() => {
+    const unsub = brgSocket.on<ConnectionStatus>('connection:status', (status) => {
+      setConnectionStatus(status);
+    });
+    return () => unsub();
+  }, [setConnectionStatus]);
 
   return (
     <BrowserRouter>
@@ -81,6 +92,7 @@ function App() {
         >
           <Route index element={<CommandOverviewPage />} />
           <Route path="incidents" element={<IncidentManagementPage />} />
+          <Route path="pipeline" element={<PipelinePage />} />
           <Route path="operations" element={<EmergencyOperationsPage />} />
           <Route path="maps" element={<MapsTrackingPage />} />
           <Route path="weather" element={<WeatherIntelligencePage />} />

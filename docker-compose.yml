@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: brg-postgis
+    environment:
+      POSTGRES_DB: brg
+      POSTGRES_USER: brg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brg_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - brg_pgdata:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brg -d brg"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: brg-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - brg_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  intelligence-api:
+    build:
+      context: ./services/intelligence-api
+    container_name: brg-intelligence-api
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql://brg:${POSTGRES_PASSWORD:-brg_dev_password}@postgres:5432/brg
+      REDIS_URL: redis://redis:6379/0
+      NASA_FIRMS_MAP_KEY: ${NASA_FIRMS_MAP_KEY:-}
+      IMD_API_KEY: ${IMD_API_KEY:-}
+      BHUVAN_TOKEN: ${BHUVAN_TOKEN:-}
+      ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4000
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  gateway-api:
+    build:
+      context: ./services/gateway-api
+    container_name: brg-gateway-api
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4000
+      DATABASE_URL: postgresql://brg:${POSTGRES_PASSWORD:-brg_dev_password}@postgres:5432/brg
+      REDIS_URL: redis://redis:6379/0
+      INTELLIGENCE_API_URL: http://intelligence-api:8000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-replace-with-32-char-random-secret-access}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-replace-with-32-char-random-secret-refresh}
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      intelligence-api:
+        condition: service_started
+
+volumes:
+  brg_pgdata:
+  brg_redis:
+

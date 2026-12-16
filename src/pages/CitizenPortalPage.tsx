@@ -9,6 +9,7 @@ import { Select } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 
 import { useIncidentStore } from '../store/incidentStore';
+import { apiClient } from '../services/apiClient';
 import { brgSocket } from '../utils/socket';
 import type { Incident, DisasterType } from '../types';
 
@@ -29,64 +30,73 @@ export const CitizenPortalPage: React.FC = () => {
 
   const [form, setForm] = useState({ type: 'flood', location: '', description: '', contact: '' });
   const [submitted, setSubmitted] = useState(false);
-  const [trackingId, setTrackingId] = useState(`BRG-${Math.random().toString(36).substring(2, 8).toUpperCase()}`);
+  const [trackingId, setTrackingId] = useState('');
+  const [offlineQueued, setOfflineQueued] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setOfflineQueued(false);
 
-    const newTrackingId = `BRG-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-    setTrackingId(newTrackingId);
+    try {
+      const res = await apiClient.submitCitizenSos({
+        type: (form.type === 'other' ? 'other' : form.type) as 'flood' | 'cyclone' | 'earthquake' | 'fire' | 'landslide' | 'other',
+        locationText: form.location || 'Reported Sector',
+        description: form.description || 'Citizen reported emergency requiring emergency relief.',
+      });
+      setTrackingId(res.trackingId);
+      addIncident(res.incident);
+      setSubmitted(true);
+    } catch {
+      const localId = `BRG-LOCAL-${Date.now().toString(36).toUpperCase()}`;
+      setTrackingId(localId);
+      setOfflineQueued(true);
 
-    // Create real incident in store and broadcast via socket
-    const createdIncident: Incident = {
-      id: newTrackingId,
-      title: `Citizen Emergency: ${form.type.toUpperCase()} · ${form.location || 'Reported Sector'}`,
-      type: (form.type === 'other' ? 'other' : form.type) as DisasterType,
-      severity: 'high',
-      status: 'reported',
-      location: {
-        state: 'Andhra Pradesh',
-        district: form.location ? form.location.split(',')[0].trim() : 'Visakhapatnam',
-        area: form.location || 'Reported Location',
-        coordinates: {
-          lat: 17.6868 + (Math.random() - 0.5) * 0.08,
-          lng: 83.2185 + (Math.random() - 0.5) * 0.08,
+      const createdIncident: Incident = {
+        id: localId,
+        title: `Citizen Emergency (Offline Queue): ${form.type.toUpperCase()} · ${form.location || 'Reported Sector'}`,
+        type: (form.type === 'other' ? 'other' : form.type) as DisasterType,
+        severity: 'high',
+        status: 'reported',
+        location: {
+          state: 'Unverified Region',
+          district: form.location ? form.location.split(',')[0].trim() : 'Reported District',
+          area: form.location || 'Reported Location',
+          coordinates: { lat: 17.6868, lng: 83.2185 },
         },
-      },
-      description: form.description || 'Citizen reported emergency requiring emergency relief.',
-      reportedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      assignedTeams: [],
-      affectedPopulation: 50,
-      casualties: 0,
-      notes: [
-        {
-          id: `N-${Date.now()}`,
-          author: form.contact ? `Citizen (${form.contact})` : 'Anonymous Citizen',
-          role: 'Citizen Reporter',
-          content: `Distress alert submitted via Citizen Portal. Contact: ${form.contact || 'Not provided'}`,
-          timestamp: new Date().toISOString(),
-        },
-      ],
-      timeline: [
-        {
-          id: `T1`,
-          status: 'reported',
-          label: 'Citizen Distress Call Logged',
-          timestamp: new Date().toISOString(),
-          actor: 'Citizen Portal',
-        },
-      ],
-    };
+        description: form.description || 'Citizen reported emergency requiring emergency relief.',
+        reportedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        assignedTeams: [],
+        affectedPopulation: 0,
+        casualties: 0,
+        notes: [
+          {
+            id: `N-${Date.now()}`,
+            author: form.contact ? `Citizen (${form.contact})` : 'Anonymous Citizen',
+            role: 'Citizen Reporter',
+            content: `Saved locally while Gateway API is offline. Contact: ${form.contact || 'Not provided'}`,
+            timestamp: new Date().toISOString(),
+          },
+        ],
+        timeline: [
+          {
+            id: 'T1',
+            status: 'reported',
+            label: 'Citizen Distress Call Queued Offline',
+            timestamp: new Date().toISOString(),
+            actor: 'Citizen Portal (Offline)',
+          },
+        ],
+      };
 
-    addIncident(createdIncident);
-    brgSocket.emit('incident:created', createdIncident);
-
-    await new Promise((r) => setTimeout(r, 600));
-    setSubmitted(true);
-    setLoading(false);
+      addIncident(createdIncident);
+      brgSocket.emit('incident:created', createdIncident);
+      setSubmitted(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const toggleLanguage = () => {
@@ -117,7 +127,11 @@ export const CitizenPortalPage: React.FC = () => {
             <div className="bg-white/5 border border-white/10 rounded-xl p-4">
               <p className="text-xs text-slate-500 uppercase tracking-wider">{t('citizen.trackingId')}</p>
               <p className="text-2xl font-mono font-bold text-blue-400 mt-1">{trackingId}</p>
-              <p className="text-xs text-slate-600 mt-1">Save this ID to track your report</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {offlineQueued
+                  ? 'Gateway offline — saved in local operational queue. Call 112 for immediate dispatch.'
+                  : 'Save this ID to track your report'}
+              </p>
             </div>
 
             {/* Status */}

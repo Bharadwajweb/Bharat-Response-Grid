@@ -7,6 +7,7 @@ const resources = {
       // Navigation
       'nav.overview': 'Command Overview',
       'nav.incidents': 'Incidents',
+      'nav.pipeline': 'Response Pipeline',
       'nav.operations': 'Emergency Operations',
       'nav.maps': 'Maps & Tracking',
       'nav.weather': 'Weather Intelligence',
@@ -110,6 +111,7 @@ const resources = {
       // Navigation
       'nav.overview': 'కమాండ్ అవలోకనం',
       'nav.incidents': 'సంఘటనలు',
+      'nav.pipeline': 'రెస్పాన్స్ పైప్‌లైన్',
       'nav.operations': 'అత్యవసర కార్యకలాపాలు',
       'nav.maps': 'మ్యాప్‌లు & ట్రాకింగ్',
       'nav.weather': 'వాతావరణ నిఘా',

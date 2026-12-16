@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, AlertTriangle, Radio, Map, Cloud, Zap, Package,
   MessageSquare, BarChart3, Users, User, Settings, Shield, ChevronLeft,
-  ChevronRight, LogOut, X, Activity
+  ChevronRight, LogOut, X, Activity, Workflow
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/appStore';
@@ -12,15 +12,16 @@ import { UserAvatar } from '../ui/Overlay';
 import { Badge } from '../ui/Badge';
 
 const NAV_ITEMS = [
-  { to: '/', icon: LayoutDashboard, label: 'nav.overview', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/incidents', icon: AlertTriangle, label: 'nav.incidents', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/operations', icon: Radio, label: 'nav.operations', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/maps', icon: Map, label: 'nav.maps', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/weather', icon: Cloud, label: 'nav.weather', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/simulation', icon: Zap, label: 'nav.simulation', roles: ['national_admin', 'state_admin'] },
-  { to: '/resources', icon: Package, label: 'nav.resources', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/communications', icon: MessageSquare, label: 'nav.communications', roles: ['national_admin', 'state_admin', 'district_admin', 'responder'] },
-  { to: '/analytics', icon: BarChart3, label: 'nav.analytics', roles: ['national_admin', 'state_admin'] },
+  { to: '/', icon: LayoutDashboard, label: 'nav.overview', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
+  { to: '/incidents', icon: AlertTriangle, label: 'nav.incidents', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
+  { to: '/pipeline', icon: Workflow, label: 'nav.pipeline', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
+  { to: '/operations', icon: Radio, label: 'nav.operations', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator'] },
+  { to: '/maps', icon: Map, label: 'nav.maps', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
+  { to: '/weather', icon: Cloud, label: 'nav.weather', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder'] },
+  { to: '/simulation', icon: Zap, label: 'nav.simulation', roles: ['national_admin', 'state_officer', 'state_admin'] },
+  { to: '/resources', icon: Package, label: 'nav.resources', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'resource_manager', 'medical_coordinator'] },
+  { to: '/communications', icon: MessageSquare, label: 'nav.communications', roles: ['national_admin', 'state_officer', 'district_officer', 'state_admin', 'district_admin', 'responder', 'medical_coordinator', 'resource_manager'] },
+  { to: '/analytics', icon: BarChart3, label: 'nav.analytics', roles: ['national_admin', 'state_officer', 'state_admin'] },
   { to: '/users', icon: Users, label: 'nav.users', roles: ['national_admin'] },
 ];
 
@@ -33,7 +34,7 @@ interface SidebarContentProps { collapsed: boolean; onClose?: () => void; }
 
 const SidebarContent: React.FC<SidebarContentProps> = ({ collapsed, onClose }) => {
   const { t } = useTranslation();
-  const { currentUser, toggleSidebar, logout } = useAppStore();
+  const { currentUser, toggleSidebar, logout, connectionStatus, onlineResponders } = useAppStore();
   const navigate = useNavigate();
 
   const visibleItems = NAV_ITEMS.filter(
@@ -41,7 +42,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({ collapsed, onClose }) =
   );
 
   return (
-    <div className="flex flex-col h-full bg-[#07111F] border-r border-white/8">
+    <div className="flex flex-col h-full bg-[#07111F]/75 backdrop-blur-xl border-r border-white/10 shadow-[4px_0_30px_rgba(0,0,0,0.3)]">
       {/* Logo / Brand */}
       <div className={`flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-4'} py-4 border-b border-white/8 flex-shrink-0`}>
         {!collapsed && (
@@ -136,14 +137,38 @@ const SidebarContent: React.FC<SidebarContentProps> = ({ collapsed, onClose }) =
         </div>
       </nav>
 
-      {/* System Status */}
+      {/* System Status (honest connection telemetry) */}
       {!collapsed && (
-        <div className="mx-3 mb-2 px-3 py-2 rounded-md bg-green-500/6 border border-green-500/15">
+        <div
+          className={`mx-3 mb-2 px-3 py-2 rounded-md border ${
+            connectionStatus === 'connected'
+              ? 'bg-green-500/6 border-green-500/15'
+              : 'bg-amber-500/8 border-amber-500/20'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <span className="live-dot" />
-            <span className="text-xs text-green-400 font-medium">System Operational</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                connectionStatus === 'connected' ? 'bg-green-400 animate-pulse' : 'bg-amber-400'
+              }`}
+            />
+            <span
+              className={`text-xs font-medium ${
+                connectionStatus === 'connected' ? 'text-green-400' : 'text-amber-300'
+              }`}
+            >
+              {connectionStatus === 'connected'
+                ? 'Gateway Connected'
+                : connectionStatus === 'reconnecting'
+                  ? 'Reconnecting Gateway…'
+                  : 'Gateway Offline Mode'}
+            </span>
           </div>
-          <p className="text-xs text-slate-600 mt-0.5">All nodes online · 47 responders</p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {connectionStatus === 'connected'
+              ? `WebSocket live · ${onlineResponders} responders`
+              : 'Serving local operational view'}
+          </p>
         </div>
       )}
 

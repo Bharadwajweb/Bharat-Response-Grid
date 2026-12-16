@@ -8,9 +8,28 @@ export type DisasterType =
 export type ResourceStatus = 'available' | 'allocated' | 'in-transit' | 'deployed' | 'maintenance';
 export type TeamStatus = 'available' | 'deployed' | 'standby' | 'off-duty';
 export type MissionStatus = 'planning' | 'active' | 'paused' | 'completed' | 'aborted';
-export type UserRole = 'national_admin' | 'state_admin' | 'district_admin' | 'responder' | 'citizen';
-export type CommandLevel = 'national' | 'state' | 'district';
+export type UserRole =
+  | 'national_admin'
+  | 'state_officer'
+  | 'district_officer'
+  | 'state_admin'
+  | 'district_admin'
+  | 'responder'
+  | 'medical_coordinator'
+  | 'resource_manager'
+  | 'citizen';
+export type CommandLevel = 'national' | 'state' | 'district' | 'public';
 export type ConnectionStatus = 'connected' | 'disconnected' | 'reconnecting';
+export type FeedStatus = 'LIVE' | 'CACHED' | 'SIMULATED' | 'STALE' | 'OFFLINE';
+export type DataSourceName =
+  | 'IMD'
+  | 'CWC'
+  | 'INCOIS'
+  | 'NASA_FIRMS'
+  | 'USGS'
+  | 'ISRO_BHUVAN'
+  | 'OPEN_METEO'
+  | 'OSM';
 export type ThemeMode = 'dark' | 'light';
 export type Language = 'en' | 'te';
 export type WeatherCondition = 'clear' | 'cloudy' | 'rain' | 'heavy-rain' | 'storm' | 'fog' | 'extreme-heat';

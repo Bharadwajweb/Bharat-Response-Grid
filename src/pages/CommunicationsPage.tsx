@@ -6,10 +6,11 @@ import { UserAvatar, PresenceIndicator } from '../components/ui/Overlay';
 import { Badge } from '../components/ui/Badge';
 import type { CommandRoom, ChatMessage } from '../types';
 
-const LEVEL_STYLES = {
+const LEVEL_STYLES: Record<CommandRoom['level'], string> = {
   national: 'text-red-400 bg-red-500/10 border-red-500/20',
   state: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
   district: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
+  public: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
 };
 
 export const CommunicationsPage: React.FC = () => {
