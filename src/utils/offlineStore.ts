@@ -47,3 +47,4 @@ export function exportSnapshotAsJson(snapshot: OfflineOperationalSnapshot): void
   a.click();
   URL.revokeObjectURL(url);
 }
+

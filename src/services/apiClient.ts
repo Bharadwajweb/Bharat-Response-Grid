@@ -173,15 +173,17 @@ export interface ObservationEnvelope {
 }
 
 export function getGatewayBaseUrl(): string {
-  const configured = import.meta.env.VITE_GATEWAY_API_URL as string | undefined;
+  const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env;
+  const configured = env?.VITE_GATEWAY_API_URL as string | undefined;
   if (configured && configured.trim()) return configured.replace(/\/+$/, '');
-  if (import.meta.env.DEV) return 'http://localhost:4000';
+  if (env?.DEV) return 'http://localhost:4000';
   // On separate static hosting (e.g. Vercel), require explicit VITE_GATEWAY_API_URL
   return '';
 }
 
 export function getGatewayWsUrl(): string {
-  const configuredWs = import.meta.env.VITE_GATEWAY_WS_URL as string | undefined;
+  const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env;
+  const configuredWs = env?.VITE_GATEWAY_WS_URL as string | undefined;
   if (configuredWs && configuredWs.trim()) return configuredWs.replace(/\/+$/, '');
   const apiUrl = getGatewayBaseUrl();
   if (!apiUrl) return '';

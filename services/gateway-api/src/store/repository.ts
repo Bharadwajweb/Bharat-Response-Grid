@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Pool } from 'pg';
 import { config } from '../config.js';
 import { hashPassword } from '../security/crypto.js';
+import { persistAuditLogPg, persistCapAlertPg, persistIncidentPg } from './pgQueries.js';
 import type {
   AuditLogRecord,
   CapAlertRecord,
@@ -401,6 +402,7 @@ class OperationalRepository {
 
   createIncident(inc: IncidentRecord): IncidentRecord {
     this.incidents.set(inc.id, inc);
+    if (this.pool) void persistIncidentPg(this.pool, inc).catch(() => {});
     return inc;
   }
 
@@ -417,6 +419,7 @@ class OperationalRepository {
       timestamp: now,
       actor,
     });
+    if (this.pool) void persistIncidentPg(this.pool, inc).catch(() => {});
     return inc;
   }
 
@@ -499,6 +502,7 @@ class OperationalRepository {
 
   saveCapAlert(alert: CapAlertRecord): CapAlertRecord {
     this.capAlerts.set(alert.identifier, alert);
+    if (this.pool) void persistCapAlertPg(this.pool, alert).catch(() => {});
     return alert;
   }
 
@@ -511,6 +515,7 @@ class OperationalRepository {
     };
     this.auditLogs.unshift(log);
     if (this.auditLogs.length > 2000) this.auditLogs.pop();
+    if (this.pool) void persistAuditLogPg(this.pool, log).catch(() => {});
     return log;
   }
 

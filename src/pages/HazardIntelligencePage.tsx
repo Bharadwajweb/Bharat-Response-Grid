@@ -232,3 +232,4 @@ export const HazardIntelligencePage: React.FC = () => {
     </div>
   );
 };
+

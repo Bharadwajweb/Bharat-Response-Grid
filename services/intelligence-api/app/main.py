@@ -1,6 +1,8 @@
 """FastAPI entrypoint for Bharat Response Grid 2.0 Intelligence Service."""
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import asyncio
 import logging
 from typing import Any
 
@@ -9,7 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.adapters.official_feeds import ADAPTER_REGISTRY
+from app.cache import cache_backend
 from app.config import settings
+from app.ingestion import ingestion_loop, run_ingestion_cycle
 from app.engines.allocation import allocate_shelters_mcda
 from app.engines.anomaly import detect_observation_anomaly
 from app.engines.bottlenecks import detect_resource_bottlenecks
@@ -41,10 +45,22 @@ logging.basicConfig(
     format='{"timestamp":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","message":"%(message)s"}',
 )
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await cache_backend.connect()
+    task = asyncio.create_task(ingestion_loop(interval_seconds=300))
+    try:
+        yield
+    finally:
+        task.cancel()
+        await cache_backend.close()
+
+
 app = FastAPI(
     title="Bharat Response Grid 2.0 — Intelligence API",
     version=settings.service_version,
     description="Geospatial analytics, official feed adapters, explainable risk scoring, and hazard intelligence.",
+    lifespan=lifespan,
 )
 
 origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
@@ -107,6 +123,12 @@ async def fetch_official_feed(
     if adapter is None:
         raise HTTPException(status_code=404, detail=f"Unknown adapter {source}")
     return await adapter.fetch(lat=lat, lng=lng)
+
+
+@app.post("/api/v1/ingestion/trigger")
+async def trigger_ingestion() -> dict[str, Any]:
+    summary = await run_ingestion_cycle()
+    return {"status": "completed", "feeds": summary}
 
 
 @app.post("/api/v1/confidence", response_model=DataConfidenceResult)

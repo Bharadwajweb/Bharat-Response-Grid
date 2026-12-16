@@ -64,3 +64,4 @@ def test_bottleneck_detection():
     )
     domains = {b["domain"] for b in res["bottlenecks"]}
     assert {"resource", "geographic_gap", "shelter", "medical"}.issubset(domains)
+

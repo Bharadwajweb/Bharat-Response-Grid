@@ -185,7 +185,7 @@ export const LoginPage: React.FC = () => {
               {t('auth.citizen')}
             </button>
 
-            {import.meta.env.DEV && (
+            {import.meta.env?.DEV && (
               <p className="text-[11px] text-slate-500 text-center leading-relaxed">
                 Development Mode: authenticate with seeded operator accounts configured in{' '}
                 <code className="text-slate-400">services/gateway-api</code>.

@@ -68,14 +68,15 @@ const AGENCY_STATUSES = [
 export const CommandOverviewPage: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { activeCommandLevel, currentUser } = useAppStore();
+  const { activeCommandLevel, currentUser, connectionStatus, feedStatuses } = useAppStore();
   const { incidents, selectIncident, selectedIncidentId, detailPanelOpen, setDetailPanelOpen, getById } = useIncidentStore();
-  const [lastSync] = useState(new Date());
+  const [lastSync] = useState(() => new Date());
 
   const selectedIncident = selectedIncidentId ? getById(selectedIncidentId) : null;
   const kpi = MOCK_KPI;
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
   const criticalIncidents = incidents.filter((i) => i.severity === 'critical');
+  const liveFeedCount = Object.values(feedStatuses).filter((s) => s === 'LIVE').length;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -84,7 +85,9 @@ export const CommandOverviewPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-3 mb-1.5">
             <h1 className="text-xl font-extrabold text-white tracking-tight">{t('dashboard.title')}</h1>
-            <LiveIndicator />
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${connectionStatus === 'connected' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
+              {connectionStatus === 'connected' ? `GATEWAY LIVE (${liveFeedCount} FEEDS)` : 'OFFLINE / LOCAL VIEW'}
+            </span>
             <span className="text-xs px-2.5 py-0.5 rounded-lg font-bold bg-blue-500/12 text-blue-300 border border-blue-500/28 uppercase tracking-wider backdrop-blur-sm">
               {activeCommandLevel} Command EOC
             </span>
@@ -158,19 +161,19 @@ export const CommandOverviewPage: React.FC = () => {
         >
           <StatCard
             label={t('dashboard.activeIncidents')}
-            value={kpi.activeIncidents}
+            value={activeIncidents.length}
             icon={<AlertTriangle size={16} />}
             iconColor="text-amber-400"
-            sub="↑ 2 from yesterday"
-            trend="Elevated"
+            sub={`${incidents.length} total tracked`}
+            trend="Active Queue"
           />
           <StatCard
             label={t('dashboard.criticalIncidents')}
-            value={kpi.criticalIncidents}
+            value={criticalIncidents.length}
             icon={<AlertTriangle size={16} />}
             iconColor="text-red-400"
-            critical
-            sub="IND-001, IND-002 active"
+            critical={criticalIncidents.length > 0}
+            sub={criticalIncidents[0]?.id || 'No critical incidents'}
           />
           <StatCard
             label={t('dashboard.respondersDeployed')}

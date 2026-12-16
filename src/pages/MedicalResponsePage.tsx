@@ -130,3 +130,4 @@ export const MedicalResponsePage: React.FC = () => {
     </div>
   );
 };
+

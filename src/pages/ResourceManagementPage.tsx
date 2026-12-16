@@ -163,13 +163,12 @@ export const ResourceManagementPage: React.FC = () => {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: Math.min(idx * 0.04, 0.2) }}
-                    className={`bg-[#0D1828] border rounded-xl p-4 space-y-3.5 shadow-lg ${
-                      shelter.status === 'full'
+                    className={`bg-[#0D1828] border rounded-xl p-4 space-y-3.5 shadow-lg ${shelter.status === 'full'
                         ? 'border-amber-500/30'
                         : shelter.status === 'active'
-                        ? 'border-green-500/20'
-                        : 'border-white/8'
-                    }`}
+                          ? 'border-green-500/20'
+                          : 'border-white/8'
+                      }`}
                   >
                     {/* Header */}
                     <div className="flex items-start justify-between gap-2">
@@ -180,15 +179,14 @@ export const ResourceManagementPage: React.FC = () => {
                         </p>
                       </div>
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-bold uppercase border flex-shrink-0 ${
-                          shelter.status === 'active'
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-bold uppercase border flex-shrink-0 ${shelter.status === 'active'
                             ? 'bg-green-500/10 text-green-400 border-green-500/20'
                             : shelter.status === 'full'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : shelter.status === 'closed'
-                            ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                            : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                        }`}
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : shelter.status === 'closed'
+                                ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                          }`}
                       >
                         {shelter.status}
                       </span>
@@ -219,15 +217,14 @@ export const ResourceManagementPage: React.FC = () => {
                       ].map((item) => (
                         <div
                           key={item.label}
-                          className={`px-2 py-1.5 rounded border text-center ${
-                            item.stock === 'adequate'
+                          className={`px-2 py-1.5 rounded border text-center ${item.stock === 'adequate'
                               ? 'border-green-500/20 text-green-300 bg-green-500/5'
                               : item.stock === 'low'
-                              ? 'border-amber-500/20 text-amber-300 bg-amber-500/5'
-                              : item.stock === 'critical'
-                              ? 'border-red-500/20 text-red-300 bg-red-500/5'
-                              : 'border-slate-500/20 text-slate-500'
-                          }`}
+                                ? 'border-amber-500/20 text-amber-300 bg-amber-500/5'
+                                : item.stock === 'critical'
+                                  ? 'border-red-500/20 text-red-300 bg-red-500/5'
+                                  : 'border-slate-500/20 text-slate-500'
+                            }`}
                         >
                           <div className="font-semibold">{item.label}</div>
                           <div className="capitalize text-[11px] opacity-90 mt-0.5">{item.stock}</div>
@@ -317,9 +314,8 @@ export const ResourceManagementPage: React.FC = () => {
                         </td>
                         <td>
                           <span
-                            className={`text-sm font-semibold tabular-nums ${
-                              res.available < res.quantity * 0.2 ? 'text-amber-400' : 'text-green-400'
-                            }`}
+                            className={`text-sm font-semibold tabular-nums ${res.available < res.quantity * 0.2 ? 'text-amber-400' : 'text-green-400'
+                              }`}
                           >
                             {res.available.toLocaleString('en-IN')}
                           </span>
@@ -342,15 +338,14 @@ export const ResourceManagementPage: React.FC = () => {
                         </td>
                         <td>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border ${
-                              res.status === 'deployed'
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border ${res.status === 'deployed'
                                 ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                                 : res.status === 'available'
-                                ? 'bg-green-500/10 text-green-400 border-green-500/20'
-                                : res.status === 'in-transit'
-                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                            }`}
+                                  ? 'bg-green-500/10 text-green-400 border-green-500/20'
+                                  : res.status === 'in-transit'
+                                    ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                    : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                              }`}
                           >
                             {res.status}
                           </span>

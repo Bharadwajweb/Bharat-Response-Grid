@@ -241,3 +241,4 @@ export const RiskIntelligencePage: React.FC = () => {
     </div>
   );
 };
+
