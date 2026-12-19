@@ -23,7 +23,7 @@ export const LoginPage: React.FC = () => {
         if (result.error) throw new Error('Registration failed');
         await authClient.signOut();
         setMode('sign-in');
-        setMessage('Account created. An administrator must grant access before you can sign in.');
+        setMessage('Account created. Sign in to continue.');
       } else {
         const result = await authClient.signIn.email({ email, password });
         if (result.error) throw new Error('Sign in failed');
