@@ -20,17 +20,26 @@ export const LoginPage: React.FC = () => {
     try {
       if (mode === 'sign-up') {
         const result = await authClient.signUp.email({ name, email, password });
-        if (result.error) throw new Error('Registration failed');
+        if (result.error) {
+          setMessage('Unable to create the account. That email may already be registered.');
+          return;
+        }
         await authClient.signOut();
         setMode('sign-in');
         setMessage('Account created. Sign in to continue.');
       } else {
         const result = await authClient.signIn.email({ email, password });
-        if (result.error) throw new Error('Sign in failed');
+        if (result.error) {
+          setMessage('Incorrect email or password.');
+          return;
+        }
         const response = await fetch('/api/secure/me');
         if (!response.ok) {
           await authClient.signOut();
-          throw new Error('Sign in failed');
+          setMessage(response.status === 403
+            ? 'Your account is not approved for access yet. Contact an administrator.'
+            : 'Unable to verify your session. Please try again.');
+          return;
         }
         await mutate('/api/secure/me', await response.json(), { revalidate: false });
         navigate('/', { replace: true });
