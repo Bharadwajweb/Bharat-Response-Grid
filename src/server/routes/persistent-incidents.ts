@@ -40,12 +40,15 @@ export const persistentRouter = Router();
 persistentRouter.use(async (req, res, next) => {
   try {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    console.log('[v0] secure auth', req.method, req.path, 'origin:', req.get('origin') ?? 'none', 'cookie:', Boolean(req.headers.cookie), 'session:', Boolean(session?.user));
     if (!session?.user) return res.status(401).json({ status: 'error', message: 'Authentication required' });
     const [membership] = await database.select().from(memberships).where(and(eq(memberships.userId, session.user.id), eq(memberships.active, true))).limit(1);
+    console.log('[v0] secure membership', session.user.email, membership?.role ?? 'none');
     if (!membership || !['national_admin', 'state_admin', 'district_admin'].includes(membership.role)) return res.status(403).json({ status: 'error', message: 'Account is not authorized' });
     res.locals.identity = { user: session.user, membership };
     next();
-  } catch {
+  } catch (error) {
+    console.log('[v0] secure auth error', error);
     res.status(503).json({ status: 'error', message: 'Authorization service unavailable' });
   }
 });
