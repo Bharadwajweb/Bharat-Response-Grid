@@ -86,7 +86,7 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 | :--- | :--- | :--- |
 | `/` | **Command Overview** | Centerpiece tactical map, live incident queue, agency readiness, active CAP banners |
 | `/decision-support` | **Decision Intelligence** | Core research engine: hazard kinematics, safe vectors, evacuation corridors, explainable reasoning |
-| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement |
+| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement, state/district drill-down, and a zoom-aware Cities & Towns reference layer (major metros, State/UT capitals, district headquarters) |
 | `/weather` | **Weather Intelligence** | Live Open-Meteo telemetry (temp, gusts, rain, hourly/7-day forecast) across 9 Indian hubs |
 | `/earthquakes` | **Earthquake Intelligence** | Observed USGS solutions screened against 46 reference cities with depth/energy analysis, explainable impact scoring and 30-day seismicity analytics — see `docs/EARTHQUAKE_INTELLIGENCE.md`. *No prediction claimed* |
 | `/flood` | **Flood Intelligence** | Explainable flood-risk scoring across 17 river corridors from Open-Meteo rainfall, GloFAS discharge, terrain, population and historical context — see `docs/FLOOD_INTELLIGENCE.md` |

@@ -6,8 +6,10 @@ import {
   Circle,
   Marker,
   Popup,
+  Tooltip,
   Polyline,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -39,6 +41,8 @@ import { brgSocket } from '../utils/socket';
 import type { Incident, Shelter, Team, Resource, Severity } from '../types';
 import { getAllStatesAndUTs, getDistrictsForState, getGeographyCoverageSummary } from '../data/indiaGeographyMaster';
 import { INDIA_COASTAL_HUBS } from '../data/indiaCoastalHubs';
+import { getAllIndiaCities, CITY_TIER_LABELS } from '../data/indiaCities';
+import type { IndiaCity, CityTier } from '../data/indiaCities';
 import { filterIncidents, hasValidIncidentCoordinates, INCIDENT_SEVERITIES, INCIDENT_STATUSES } from '../data/incidentValidation';
 
 // ─── Initial Map View Configuration ───
@@ -205,6 +209,71 @@ const MapController: React.FC<{ mapRef: React.MutableRefObject<L.Map | null> }> 
   return null;
 };
 
+// ─── Zoom-Aware Cities Layer ───
+const CITY_TIER_STYLES: Record<CityTier, { radius: number; fill: string }> = {
+  metro: { radius: 6, fill: '#F8FAFC' },
+  major: { radius: 5, fill: '#F8FAFC' },
+  capital: { radius: 4.5, fill: '#E2E8F0' },
+  district: { radius: 3, fill: '#CBD5E1' },
+};
+
+interface CitiesLayerProps {
+  cities: IndiaCity[];
+  selectedCityId?: string;
+  onSelect: (city: IndiaCity) => void;
+}
+
+const CitiesLayer: React.FC<CitiesLayerProps> = ({ cities, selectedCityId, onSelect }) => {
+  const map = useMap();
+  const [zoom, setZoom] = useState<number>(() => map.getZoom());
+  useMapEvents({
+    zoomend: () => setZoom(map.getZoom()),
+  });
+
+  // Progressive disclosure: metros at national view, capitals and major cities at regional zoom,
+  // and district headquarters once the map reaches State scale.
+  const visibleCities = useMemo(() => {
+    if (zoom >= 7) return cities;
+    if (zoom >= 6) return cities.filter((city) => city.tier !== 'district');
+    return cities.filter((city) => city.tier === 'metro');
+  }, [cities, zoom]);
+
+  return (
+    <>
+      {visibleCities.map((city) => {
+        const style = CITY_TIER_STYLES[city.tier];
+        const isSelected = selectedCityId === city.id;
+        const showLabel = isSelected || city.tier === 'metro' || (city.tier === 'capital' && zoom >= 6) || zoom >= 7;
+        return (
+          <CircleMarker
+            key={city.id}
+            center={city.coordinates}
+            radius={isSelected ? style.radius + 1.5 : style.radius}
+            pathOptions={{
+              color: isSelected ? '#FDE68A' : '#0B1220',
+              fillColor: isSelected ? '#FDE68A' : style.fill,
+              fillOpacity: 0.95,
+              weight: isSelected ? 2.5 : 1,
+            }}
+            eventHandlers={{ click: () => onSelect(city) }}
+          >
+            <Tooltip
+              key={`${city.id}-${showLabel ? 'permanent' : 'hover'}`}
+              permanent={showLabel}
+              direction="top"
+              offset={[0, -5]}
+              opacity={0.95}
+              className="brg-city-tip"
+            >
+              <span>{city.name}</span>
+            </Tooltip>
+          </CircleMarker>
+        );
+      })}
+    </>
+  );
+};
+
 type SelectionType =
   | 'incident'
   | 'shelter'
@@ -217,7 +286,8 @@ type SelectionType =
   | 'citizen'
   | 'hazard'
   | 'weather'
-  | 'earthquake';
+  | 'earthquake'
+  | 'city';
 
 interface Selection {
   type: SelectionType;
@@ -284,6 +354,14 @@ export const MapsTrackingPage: React.FC = () => {
     : [], [selectedState, currentUser]);
   const geographyCoverage = useMemo(() => getGeographyCoverageSummary(), []);
   const geographyCoveragePercent = Math.round((geographyCoverage.loadedDistricts / geographyCoverage.officialDistricts) * 100);
+  const allCities = useMemo(() => getAllIndiaCities(), []);
+  const scopedCities = useMemo(() => {
+    const permittedCodes = new Set(permittedStatesAndUTs.map((state) => state.code));
+    return allCities.filter(
+      (city) => permittedCodes.has(city.stateCode) && (!selectedStateCode || city.stateCode === selectedStateCode),
+    );
+  }, [allCities, permittedStatesAndUTs, selectedStateCode]);
+  const selectedCityId = selection?.type === 'city' ? (selection.item as IndiaCity).id : undefined;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -319,6 +397,7 @@ export const MapsTrackingPage: React.FC = () => {
     earthquakes: true,
     citizenReports: true,
     coastalHubs: true,
+    cities: true,
 
     // RESPONSE
     shelters: true,
@@ -428,6 +507,14 @@ export const MapsTrackingPage: React.FC = () => {
     setSelectedDistrictId(districtId);
     const district = districtsForSelectedState.find((item) => item.id === districtId);
     if (district) handleFocusRegion(district.center, district.zoom);
+  };
+
+  const handleOpenCityDistrict = (city: IndiaCity) => {
+    if (!city.districtId) return;
+    setSelectedStateCode(city.stateCode);
+    setSelectedDistrictId(city.districtId);
+    const district = getDistrictsForState(city.stateCode).find((item) => item.id === city.districtId);
+    handleFocusRegion(district?.center ?? city.coordinates, district?.zoom ?? 11);
   };
 
   // ─── Fullscreen Toggle ───
@@ -714,6 +801,24 @@ export const MapsTrackingPage: React.FC = () => {
               <span className="font-mono text-[10px]">{INDIA_COASTAL_HUBS.length} refs</span>
             </button>
 
+            <button
+              type="button"
+              aria-pressed={layerGroups.cities}
+              title="Reference points for major cities, State/UT capitals and district headquarters. More cities appear as you zoom in."
+              onClick={() => toggleLayer('cities')}
+              className={`w-full flex items-center justify-between px-2 py-1 rounded text-xs transition-colors ${
+                layerGroups.cities
+                  ? 'bg-slate-400/15 text-slate-100 font-semibold border border-slate-300/25'
+                  : 'text-slate-400 hover:bg-white/5'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-100 ring-1 ring-slate-900" />
+                <span>Cities &amp; Towns</span>
+              </span>
+              <span className="font-mono text-[11px]">{scopedCities.length}</span>
+            </button>
+
             {/* Weather Observations */}
             <button
               onClick={() => toggleLayer('weather')}
@@ -972,6 +1077,23 @@ export const MapsTrackingPage: React.FC = () => {
             <span>Blocked Road</span>
           </span>
         </div>
+
+        <div className="hidden sm:block w-px h-3 bg-white/20" />
+
+        <div className="flex items-center gap-2 text-[10px] text-slate-300">
+          <span className="flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-50 ring-1 ring-slate-900" />
+            <span>City</span>
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-slate-300 ring-1 ring-slate-900" />
+            <span>Capital</span>
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400 ring-1 ring-slate-900" />
+            <span>District HQ</span>
+          </span>
+        </div>
       </div>
 
       {/* ─── Master Leaflet GIS Map ─── */}
@@ -1045,6 +1167,15 @@ export const MapsTrackingPage: React.FC = () => {
               </Popup>
             </CircleMarker>
           ))}
+
+          {/* City reference layer: major cities, capitals and district headquarters */}
+          {layerGroups.cities && (
+            <CitiesLayer
+              cities={scopedCities}
+              selectedCityId={selectedCityId}
+              onSelect={(city) => setSelection({ type: 'city', item: city })}
+            />
+          )}
 
           {/* ─── Layer 1: Lower-Risk Safe Zones (High Ground) ─── */}
           {layerGroups.safeZones &&
@@ -1597,6 +1728,13 @@ export const MapsTrackingPage: React.FC = () => {
               {selection.type === 'hazard' && <HazardDetailPanel hazard={selection.item} />}
               {selection.type === 'earthquake' && <EarthquakeDetailPanel eq={selection.item} />}
               {selection.type === 'weather' && <WeatherDetailPanel weather={selection.item} />}
+              {selection.type === 'city' && (
+                <CityDetailPanel
+                  city={selection.item as IndiaCity}
+                  onFocus={() => handleFocusRegion((selection.item as IndiaCity).coordinates, 11)}
+                  onOpenDistrict={() => handleOpenCityDistrict(selection.item as IndiaCity)}
+                />
+              )}
             </div>
           </motion.div>
         )}
@@ -1606,6 +1744,62 @@ export const MapsTrackingPage: React.FC = () => {
 };
 
 // ─── Detail Panels ───
+const CityDetailPanel: React.FC<{
+  city: IndiaCity;
+  onFocus: () => void;
+  onOpenDistrict: () => void;
+}> = ({ city, onFocus, onOpenDistrict }) => (
+  <div className="space-y-3.5">
+    <span className="inline-flex items-center gap-1.5 rounded border border-slate-300/25 bg-slate-400/10 px-2 py-0.5 text-[11px] font-semibold text-slate-200">
+      <Building size={12} />
+      {CITY_TIER_LABELS[city.tier]}
+    </span>
+
+    <div>
+      <h3 className="text-base font-bold text-slate-100 leading-snug">{city.name}</h3>
+      <p className="mt-0.5 text-xs text-slate-400">{city.state}</p>
+    </div>
+
+    <div className="p-2.5 rounded-lg bg-white/4 border border-white/8 space-y-1.5 text-xs">
+      <div className="flex items-center gap-1.5 text-slate-300">
+        <MapPin size={12} className="text-slate-500" />
+        <span>{city.districtName ? `District: ${city.districtName}` : city.state}</span>
+      </div>
+      {city.headquarters && city.headquarters !== city.name && (
+        <p className="text-slate-300">Headquarters: <strong>{city.headquarters}</strong></p>
+      )}
+      <div className="text-[11px] font-mono text-slate-500">
+        Coordinates: {city.coordinates[0].toFixed(4)}, {city.coordinates[1].toFixed(4)}
+      </div>
+    </div>
+
+    <p className="text-[11px] text-slate-500 leading-relaxed">
+      {city.tier === 'district'
+        ? 'District headquarters reference point from the LGD district registry. Not a live population or municipal boundary.'
+        : 'Curated reference point for map orientation. Not a live population or municipal boundary.'}
+    </p>
+
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={onFocus}
+        className="rounded border border-cyan-400/30 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-400/10"
+      >
+        Zoom to city
+      </button>
+      {city.districtId && (
+        <button
+          type="button"
+          onClick={onOpenDistrict}
+          className="rounded border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition-colors hover:bg-white/10"
+        >
+          Open district
+        </button>
+      )}
+    </div>
+  </div>
+);
+
 const IncidentDetailPanel: React.FC<{ incident: Incident }> = ({ incident }) => (
   <div className="space-y-3.5">
     <div className="flex items-center gap-2 flex-wrap">
