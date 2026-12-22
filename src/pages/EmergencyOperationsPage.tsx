@@ -1,11 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Radio, Target, Users, Clock, CheckCircle2, PlayCircle,
-  PauseCircle, XCircle, Plus
+  PauseCircle, XCircle, Plus, MapPin
 } from 'lucide-react';
 import { MOCK_MISSIONS, MOCK_TEAMS } from '../data/mockData';
+import {
+  INDIA_NATIONAL_SCOPE,
+  buildJurisdictionScope,
+  getAllStatesAndUTs,
+  getDistrictsForState,
+  getStateOrUT,
+} from '../data/indiaGeographyMaster';
 import { useIncidentStore } from '../store/incidentStore';
+import { useAppStore } from '../store/appStore';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/Card';
@@ -29,30 +37,132 @@ const PRIORITY_CONFIG = {
   low: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
 };
 
+const normalize = (value?: string | null) => (value || '').trim().toLowerCase();
+
+interface MissionFormState {
+  name: string;
+  priority: 'critical' | 'high' | 'medium' | 'low';
+  incidentId: string;
+  eta: string;
+  objective: string;
+  assignedTeamId: string;
+  state: string;
+  district: string;
+}
+
 export const EmergencyOperationsPage: React.FC = () => {
   const { incidents, getById } = useIncidentStore();
+  const { activeJurisdiction, setJurisdiction, currentUser } = useAppStore();
   const [activeTab, setActiveTab] = useState<'missions' | 'teams'>('missions');
   const [missions, setMissions] = useState<Mission[]>(MOCK_MISSIONS);
   const [teams, setTeams] = useState<Team[]>(MOCK_TEAMS);
   const [newMissionModalOpen, setNewMissionModalOpen] = useState(false);
 
-  // New Mission Form State
-  const [newMissionForm, setNewMissionForm] = useState({
-    name: '',
-    priority: 'critical' as 'critical' | 'high' | 'medium' | 'low',
-    incidentId: incidents[0]?.id || 'INC-2024-001',
-    eta: '4 hours',
-    objective: '',
-    assignedTeamId: 'TEAM-002',
+  // ─── All-India Theatre Scope: every State/UT and every city/district ───
+  const allStatesAndUTs = useMemo(() => getAllStatesAndUTs(), []);
+  const statesInScope = useMemo(() => {
+    if (!currentUser?.stateAssigned || currentUser.commandLevel === 'national') return allStatesAndUTs;
+    return allStatesAndUTs.filter((state) => normalize(state.name) === normalize(currentUser.stateAssigned));
+  }, [allStatesAndUTs, currentUser]);
+
+  const scopeStateInfo = useMemo(
+    () => statesInScope.find((state) => normalize(state.name) === normalize(activeJurisdiction.state)),
+    [statesInScope, activeJurisdiction.state]
+  );
+  const districtsInScope = useMemo(() => {
+    if (!scopeStateInfo) return [];
+    return getDistrictsForState(scopeStateInfo.code).filter(
+      (district) =>
+        !currentUser?.districtAssigned ||
+        currentUser.commandLevel !== 'district' ||
+        normalize(district.name) === normalize(currentUser.districtAssigned)
+    );
+  }, [scopeStateInfo, currentUser]);
+
+  const scopeState = scopeStateInfo?.name ?? null;
+  const scopeDistrict =
+    scopeState && activeJurisdiction.district ? activeJurisdiction.district : null;
+
+  const handleScopeStateChange = (stateName: string) => {
+    if (!stateName) {
+      setJurisdiction(INDIA_NATIONAL_SCOPE);
+      return;
+    }
+    setJurisdiction(buildJurisdictionScope({ level: 'state', state: stateName }));
+  };
+
+  const handleScopeDistrictChange = (districtName: string) => {
+    if (!scopeState) return;
+    if (!districtName) {
+      setJurisdiction(buildJurisdictionScope({ level: 'state', state: scopeState }));
+      return;
+    }
+    setJurisdiction(buildJurisdictionScope({ level: 'district', state: scopeState, district: districtName }));
+  };
+
+  const missionLocation = (mission: Mission) => {
+    if (mission.state && mission.district) {
+      return { state: mission.state, district: mission.district };
+    }
+    const incident = getById(mission.incidentId);
+    return { state: incident?.location.state, district: incident?.location.district };
+  };
+
+  const scopedMissions = missions.filter((mission) => {
+    const location = missionLocation(mission);
+    if (scopeState && normalize(location.state) !== normalize(scopeState)) return false;
+    if (scopeDistrict && normalize(location.district) !== normalize(scopeDistrict)) return false;
+    return true;
   });
 
-  const activeMissions = missions.filter((m) => m.status === 'active');
-  const deployedTeams = teams.filter((t) => t.status === 'deployed');
-  const availableTeams = teams.filter((t) => t.status === 'available');
+  const scopedTeams = teams.filter((team) => {
+    if (!scopeState) return true;
+    if (normalize(team.state) !== normalize(scopeState)) return false;
+    if (scopeDistrict) return !team.district || normalize(team.district) === normalize(scopeDistrict);
+    return true;
+  });
+
+  const buildDefaultMissionForm = (): MissionFormState => {
+    const state = scopeState && statesInScope.some((s) => normalize(s.name) === normalize(scopeState))
+      ? scopeState
+      : (statesInScope[0]?.name ?? 'Tamil Nadu');
+    const stateDistricts = getDistrictsForState(state);
+    const stateInfo = getStateOrUT(state);
+    const district =
+      (scopeDistrict && stateDistricts.find((d) => normalize(d.name) === normalize(scopeDistrict))?.name) ||
+      stateDistricts.find((d) => normalize(d.name) === normalize(stateInfo?.capital))?.name ||
+      stateDistricts[0]?.name ||
+      '';
+    return {
+      name: '',
+      priority: 'critical',
+      incidentId: incidents[0]?.id || 'INC-2024-001',
+      eta: '4 hours',
+      objective: '',
+      assignedTeamId: scopedTeams[0]?.id || 'TEAM-002',
+      state,
+      district,
+    };
+  };
+
+  const [newMissionForm, setNewMissionForm] = useState<MissionFormState>(buildDefaultMissionForm);
+
+  const formDistricts = newMissionForm.state ? getDistrictsForState(newMissionForm.state) : [];
+
+  const openNewMissionModal = () => {
+    setNewMissionForm(buildDefaultMissionForm());
+    setNewMissionModalOpen(true);
+  };
+
+  const activeMissions = scopedMissions.filter((m) => m.status === 'active');
+  const deployedTeams = scopedTeams.filter((t) => t.status === 'deployed');
+  const availableTeams = scopedTeams.filter((t) => t.status === 'available');
+  const scopeLabel = activeJurisdiction.shortLabel || 'ALL INDIA';
+  const isFiltered = Boolean(scopeState);
 
   const handleCreateMission = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMissionForm.name.trim()) return;
+    if (!newMissionForm.name.trim() || !newMissionForm.state || !newMissionForm.district) return;
 
     const newMsn: Mission = {
       id: `MSN-00${missions.length + 1}`,
@@ -61,6 +171,8 @@ export const EmergencyOperationsPage: React.FC = () => {
       status: 'active',
       assignedTeamIds: [newMissionForm.assignedTeamId],
       incidentId: newMissionForm.incidentId,
+      state: newMissionForm.state,
+      district: newMissionForm.district,
       progress: 10,
       startedAt: new Date().toISOString(),
       eta: newMissionForm.eta || 'Ongoing',
@@ -78,15 +190,13 @@ export const EmergencyOperationsPage: React.FC = () => {
       )
     );
 
+    // Focus the board on the mission's theatre so the newly deployed mission stays visible
+    setJurisdiction(
+      buildJurisdictionScope({ level: 'district', state: newMissionForm.state, district: newMissionForm.district })
+    );
+
     brgSocket.emit('mission:updated', newMsn);
-    setNewMissionForm({
-      name: '',
-      priority: 'critical',
-      incidentId: incidents[0]?.id || 'INC-2024-001',
-      eta: '4 hours',
-      objective: '',
-      assignedTeamId: 'TEAM-002',
-    });
+    setNewMissionForm(buildDefaultMissionForm());
     setNewMissionModalOpen(false);
   };
 
@@ -125,7 +235,7 @@ export const EmergencyOperationsPage: React.FC = () => {
             variant="primary"
             size="sm"
             icon={<Plus size={14} />}
-            onClick={() => setNewMissionModalOpen(true)}
+            onClick={openNewMissionModal}
           >
             New Mission
           </Button>
@@ -152,6 +262,67 @@ export const EmergencyOperationsPage: React.FC = () => {
       </div>
 
       <div className="flex-1 p-4 sm:p-6 overflow-auto">
+        {/* Theatre Scope — every State/UT and every city/district of India */}
+        <div className="mb-4 rounded-xl border border-white/8 bg-[#0D1828] p-3 flex flex-col xl:flex-row xl:items-end justify-between gap-3">
+          <div className="flex items-end gap-3 flex-wrap flex-1 min-w-0">
+            <div className="flex items-center gap-2 pb-2 pr-1 text-cyan-300">
+              <MapPin size={15} className="text-cyan-400 flex-shrink-0" />
+              <div className="leading-tight">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Deployment Theatre</p>
+                <p className="text-xs font-bold text-cyan-300">{scopeLabel}</p>
+              </div>
+            </div>
+            <div className="w-full sm:w-56">
+              <Select
+                id="ops-theatre-state"
+                label="State / UT"
+                options={[
+                  { value: '', label: `All India (${statesInScope.length} States & UTs)` },
+                  ...statesInScope.map((state) => ({ value: state.name, label: state.name })),
+                ]}
+                value={scopeState || ''}
+                onChange={(e) => handleScopeStateChange(e.target.value)}
+              />
+            </div>
+            <div className="w-full sm:w-60">
+              <Select
+                id="ops-theatre-city"
+                label={`City / District${districtsInScope.length ? ` (${districtsInScope.length})` : ''}`}
+                disabled={!scopeStateInfo}
+                options={[
+                  {
+                    value: '',
+                    label: scopeStateInfo ? `All cities in ${scopeStateInfo.name}` : 'Select a State/UT first',
+                  },
+                  ...districtsInScope.map((district) => ({ value: district.name, label: district.name })),
+                ]}
+                value={
+                  scopeDistrict && districtsInScope.some((d) => normalize(d.name) === normalize(scopeDistrict))
+                    ? districtsInScope.find((d) => normalize(d.name) === normalize(scopeDistrict))!.name
+                    : ''
+                }
+                onChange={(e) => handleScopeDistrictChange(e.target.value)}
+              />
+            </div>
+            {isFiltered && (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => setJurisdiction(INDIA_NATIONAL_SCOPE)}
+                className="mb-0.5 text-xs"
+              >
+                Reset to All India
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 xl:text-right">
+            Showing <strong className="text-slate-200">{scopedMissions.length}</strong> of {missions.length} missions ·{' '}
+            <strong className="text-slate-200">{scopedTeams.length}</strong> of {teams.length} battalions in{' '}
+            <strong className="text-cyan-300">{scopeLabel}</strong>
+          </p>
+        </div>
+
         {/* Tab buttons */}
         <div className="flex gap-1 mb-4">
           {(['missions', 'teams'] as const).map((tab) => (
@@ -164,17 +335,34 @@ export const EmergencyOperationsPage: React.FC = () => {
                   : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
               }`}
             >
-              {tab === 'missions' ? `Tactical Missions (${missions.length})` : `Battalions & Teams (${teams.length})`}
+              {tab === 'missions'
+                ? `Tactical Missions (${scopedMissions.length})`
+                : `Battalions & Teams (${scopedTeams.length})`}
             </button>
           ))}
         </div>
 
         {activeTab === 'missions' && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {missions.map((mission, idx) => {
+            {scopedMissions.length === 0 && (
+              <div className="col-span-full rounded-xl border border-dashed border-white/12 bg-[#0D1828]/60 p-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-slate-200">
+                  No tactical missions in {scopeDistrict || scopeState} yet
+                </p>
+                <p className="text-xs text-slate-500">
+                  Deploy a mission to {scopeDistrict || scopeState} and it will appear on the command board here.
+                </p>
+                <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={openNewMissionModal}>
+                  Deploy Mission in {scopeDistrict || scopeState}
+                </Button>
+              </div>
+            )}
+
+            {scopedMissions.map((mission, idx) => {
               const statusCfg = STATUS_CONFIG[mission.status];
               const incident = getById(mission.incidentId);
               const assignedTeamsList = teams.filter((t) => mission.assignedTeamIds.includes(t.id));
+              const location = missionLocation(mission);
 
               return (
                 <motion.div
@@ -189,6 +377,12 @@ export const EmergencyOperationsPage: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-slate-100 leading-snug">{mission.name}</p>
                       <p className="text-xs font-mono text-slate-500 mt-0.5">{mission.id}</p>
+                      {location.state && location.district && (
+                        <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                          <MapPin size={11} className="text-cyan-400 flex-shrink-0" />
+                          <span className="truncate">{location.district}, {location.state}</span>
+                        </p>
+                      )}
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-xs font-bold flex-shrink-0 ${statusCfg.bg} ${statusCfg.color}`}
@@ -290,7 +484,21 @@ export const EmergencyOperationsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {teams.map((team, idx) => {
+                {scopedTeams.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="text-center text-xs text-slate-500 py-6">
+                      No battalions headquartered in {scopeDistrict || scopeState}.{' '}
+                      <button
+                        type="button"
+                        onClick={() => setJurisdiction(INDIA_NATIONAL_SCOPE)}
+                        className="text-cyan-400 hover:text-cyan-300 font-semibold"
+                      >
+                        Show all India units
+                      </button>
+                    </td>
+                  </tr>
+                )}
+                {scopedTeams.map((team, idx) => {
                   const incident = team.assignedIncidentId ? getById(team.assignedIncidentId) : null;
                   const statusColors: Record<string, string> = {
                     deployed: 'bg-amber-500',
@@ -317,7 +525,12 @@ export const EmergencyOperationsPage: React.FC = () => {
                         <p className="text-xs font-mono text-slate-500">{team.id}</p>
                       </td>
                       <td><Badge variant="ghost" size="xs">{team.type}</Badge></td>
-                      <td><span className="text-sm text-slate-300">{team.state}</span></td>
+                      <td>
+                        <span className="text-sm text-slate-300">{team.state}</span>
+                        {team.district && (
+                          <p className="text-xs text-slate-500">{team.district}</p>
+                        )}
+                      </td>
                       <td><span className="text-xs text-slate-400 capitalize">{team.commandLevel}</span></td>
                       <td>
                         <span className="text-sm font-semibold text-slate-200 tabular-nums">{team.strength}</span>
@@ -364,6 +577,36 @@ export const EmergencyOperationsPage: React.FC = () => {
             onChange={(e) => setNewMissionForm({ ...newMissionForm, name: e.target.value })}
           />
 
+          {/* Mission Theatre — all States/UTs and all cities/districts */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              id="mission-state"
+              label="Mission State / UT"
+              options={statesInScope.map((state) => ({ value: state.name, label: state.name }))}
+              value={newMissionForm.state}
+              onChange={(e) => {
+                const stateName = e.target.value;
+                const districts = getDistrictsForState(stateName);
+                setNewMissionForm((prev) => ({
+                  ...prev,
+                  state: stateName,
+                  district:
+                    districts.find((d) => normalize(d.name) === normalize(prev.district))?.name ||
+                    districts.find((d) => normalize(d.name) === normalize(getStateOrUT(stateName)?.capital))?.name ||
+                    districts[0]?.name ||
+                    '',
+                }));
+              }}
+            />
+            <Select
+              id="mission-city"
+              label={`Mission City / District (${formDistricts.length})`}
+              options={formDistricts.map((district) => ({ value: district.name, label: district.name }))}
+              value={newMissionForm.district}
+              onChange={(e) => setNewMissionForm({ ...newMissionForm, district: e.target.value })}
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <Select
               label="Operational Priority"
@@ -381,7 +624,10 @@ export const EmergencyOperationsPage: React.FC = () => {
 
             <Select
               label="Target Incident"
-              options={incidents.map((i) => ({ value: i.id, label: `${i.id}: ${i.title.slice(0, 24)}...` }))}
+              options={incidents.map((i) => ({
+                value: i.id,
+                label: `${i.id}: ${i.title.slice(0, 24)}... (${i.location.district})`,
+              }))}
               value={newMissionForm.incidentId}
               onChange={(e) => setNewMissionForm({ ...newMissionForm, incidentId: e.target.value })}
             />
@@ -392,7 +638,7 @@ export const EmergencyOperationsPage: React.FC = () => {
               label="Assign Lead Battalion"
               options={teams.map((t) => ({
                 value: t.id,
-                label: `${t.name} (${t.type})`,
+                label: `${t.name} (${t.type}) — ${t.state}`,
               }))}
               value={newMissionForm.assignedTeamId}
               onChange={(e) => setNewMissionForm({ ...newMissionForm, assignedTeamId: e.target.value })}

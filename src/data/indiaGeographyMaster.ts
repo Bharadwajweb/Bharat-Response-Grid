@@ -4,6 +4,10 @@
 
 import type { JurisdictionScope, JurisdictionLevel } from '../types';
 import lgdDistrictCatalog from './lgdDistrictCatalog.json';
+import districtCentroids from './districtCentroids.json';
+
+// District headquarters coordinates keyed by LGD district code (curated reference cities + district centroid fallback).
+const DISTRICT_CENTROIDS = districtCentroids as unknown as Record<string, [number, number]>;
 
 export type AdministrativeType = 'state' | 'union_territory';
 export type DatasetStatus = 'VERIFIED_COMPLETE' | 'VERIFIED_PARTIAL';
@@ -914,19 +918,40 @@ export function getStateOrUT(nameOrCode: string): StateUTInfo | undefined {
   );
 }
 
-const normalizeGeographyName = (value: string) => value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+const normalizeGeographyName = (value: string) =>
+  value.trim().toLowerCase().replace(/&/g, 'and').replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
+
+const geographyNameVariants = (value: string): string[] => {
+  const variants = [normalizeGeographyName(value)];
+  const parenthetical = value.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (parenthetical) {
+    variants.push(normalizeGeographyName(parenthetical[1]), normalizeGeographyName(parenthetical[2]));
+  }
+  return variants.filter(Boolean);
+};
+
+const curatedDistrictsByState = new Map(
+  INDIA_MASTER_GEOGRAPHY.map((item) => [item.code, item.districts]),
+);
 
 const officialDistrictsByState = new Map(
   lgdDistrictCatalog.districts.reduce<Array<[string, DistrictInfo[]]>>((entries, district) => {
     const state = INDIA_MASTER_GEOGRAPHY.find((item) => normalizeGeographyName(item.name) === normalizeGeographyName(district.stateName));
     if (!state) return entries;
     const existing = entries.find(([stateCode]) => stateCode === state.code)?.[1];
+    const districtKeys = geographyNameVariants(district.districtName);
+    const curated = curatedDistrictsByState.get(state.code)?.find((item) =>
+      geographyNameVariants(item.name).some((variant) => districtKeys.includes(variant)) ||
+      (item.headquarters ? districtKeys.includes(normalizeGeographyName(item.headquarters)) : false)
+    );
+    const centroid = DISTRICT_CENTROIDS[district.districtCode];
     const mapped: DistrictInfo = {
       id: `LGD-${district.districtCode}`,
       name: district.districtName,
       code: district.districtCode,
-      center: state.center,
-      zoom: Math.max(state.zoom, 10),
+      center: curated?.center ?? centroid ?? state.center,
+      zoom: curated?.zoom ?? (centroid ? 11 : Math.max(state.zoom, 10)),
+      headquarters: curated?.headquarters,
       isVerified: true,
     };
     if (existing) existing.push(mapped);
@@ -975,6 +1000,61 @@ export function getGeographyCoverageSummary() {
   } as const;
 }
 
+// ─── All-India Command Scope Registry (every State, UT and district/city) ───
+
+function toDistrictScope(state: StateUTInfo, district: DistrictInfo): JurisdictionScope {
+  return {
+    id: `SCOPE-DISTRICT-${district.id}`,
+    level: 'district',
+    label: `COMMAND SCOPE: ${district.name.toUpperCase()} DISTRICT`,
+    shortLabel: `${district.name.toUpperCase()} DISTRICT`,
+    state: state.name,
+    district: district.name,
+    center: district.center,
+    zoom: district.zoom,
+    description: `District Emergency Operations Center — ${district.name}, ${state.name}`,
+  };
+}
+
+/** Every State & Union Territory of India as a selectable command scope. */
+export function getAllStateScopes(): JurisdictionScope[] {
+  return INDIA_MASTER_GEOGRAPHY.map((s) => ({
+    id: `SCOPE-STATE-${s.code}`,
+    level: 'state',
+    label: `COMMAND SCOPE: ${s.name.toUpperCase()}`,
+    shortLabel: s.name.toUpperCase(),
+    state: s.name,
+    center: s.center,
+    zoom: s.zoom,
+    description: `${s.type === 'state' ? 'State' : 'Union Territory'} Disaster Management Authority — ${s.capital}`,
+  }));
+}
+
+/** Every district / city across all 28 States & 8 Union Territories as a selectable command scope. */
+export function getAllDistrictScopes(): JurisdictionScope[] {
+  return INDIA_MASTER_GEOGRAPHY.flatMap((state) =>
+    getDistrictsForState(state.code).map((district) => toDistrictScope(state, district))
+  );
+}
+
+/** Complete all-India scope registry: national, every State/UT and every district/city. */
+export function getAllJurisdictionScopes(): JurisdictionScope[] {
+  return [INDIA_NATIONAL_SCOPE, ...getAllStateScopes(), ...getAllDistrictScopes()];
+}
+
+export function findDistrictScope(stateNameOrCode: string, districtNameOrId: string): JurisdictionScope | undefined {
+  const state = getStateOrUT(stateNameOrCode);
+  if (!state) return undefined;
+  const query = districtNameOrId.trim().toLowerCase();
+  const district = getDistrictsForState(state.code).find(
+    (item) =>
+      item.name.toLowerCase() === query ||
+      item.id.toLowerCase() === query ||
+      (item.code ? item.code === districtNameOrId.trim() : false)
+  );
+  return district ? toDistrictScope(state, district) : undefined;
+}
+
 /**
  * Builds a dynamic, accurate JurisdictionScope for ANY administrative unit in India
  */
@@ -993,32 +1073,21 @@ export function buildJurisdictionScope(params: {
   if (params.level === 'state' && params.state) {
     const s = getStateOrUT(params.state);
     if (s) {
-      return {
-        id: `SCOPE-STATE-${s.code}`,
-        level: 'state',
-        label: `COMMAND SCOPE: ${s.name.toUpperCase()}`,
-        shortLabel: s.name.toUpperCase(),
-        state: s.name,
-        center: s.center,
-        zoom: s.zoom,
-        description: `${s.type === 'state' ? 'State' : 'Union Territory'} Disaster Management Authority — ${s.capital}`,
-      };
+      return getAllStateScopes().find((scope) => scope.id === `SCOPE-STATE-${s.code}`) as JurisdictionScope;
     }
   }
 
   // 3. District Level
   if (params.level === 'district' && params.state && params.district) {
-    const s = getStateOrUT(params.state);
-    const districts = getDistrictsForState(params.state);
-    const d = districts.find(
-      (item) => item.name.toLowerCase() === params.district?.toLowerCase()
-    );
+    const matched = findDistrictScope(params.state, params.district);
+    if (matched) return matched;
 
-    const center: [number, number] = d ? d.center : (s ? s.center : [20.5937, 78.9629]);
-    const zoom = d ? d.zoom : 12;
+    const s = getStateOrUT(params.state);
+    const center: [number, number] = s ? s.center : [20.5937, 78.9629];
+    const zoom = 12;
 
     return {
-      id: `SCOPE-DISTRICT-${d?.id || params.district.toUpperCase().replace(/\s+/g, '-')}`,
+      id: `SCOPE-DISTRICT-${params.district.toUpperCase().replace(/\s+/g, '-')}`,
       level: 'district',
       label: `COMMAND SCOPE: ${params.district.toUpperCase()} DISTRICT`,
       shortLabel: `${params.district.toUpperCase()} DISTRICT`,
@@ -1083,7 +1152,7 @@ export const CORE_JURISDICTION_PRESETS: JurisdictionScope[] = [
   buildJurisdictionScope({ level: 'district', state: 'Tamil Nadu', district: 'Chennai' }),
   buildJurisdictionScope({ level: 'district', state: 'Andhra Pradesh', district: 'Visakhapatnam' }),
   buildJurisdictionScope({ level: 'district', state: 'Telangana', district: 'Hyderabad' }),
-  buildJurisdictionScope({ level: 'district', state: 'Maharashtra', district: 'Mumbai City' }),
+  buildJurisdictionScope({ level: 'district', state: 'Maharashtra', district: 'Mumbai' }),
   buildJurisdictionScope({ level: 'district', state: 'Uttarakhand', district: 'Chamoli' }),
   {
     id: 'SCOPE-OPS-AREAS',

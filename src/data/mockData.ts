@@ -11,6 +11,10 @@ import {
   getAllStatesAndUTs,
   getStateOrUT,
   getDistrictsForState,
+  getAllStateScopes,
+  getAllDistrictScopes,
+  getAllJurisdictionScopes,
+  findDistrictScope,
 } from './indiaGeographyMaster';
 
 // ─── Export Geographic Master References ───
@@ -21,6 +25,10 @@ export {
   getAllStatesAndUTs,
   getStateOrUT,
   getDistrictsForState,
+  getAllStateScopes,
+  getAllDistrictScopes,
+  getAllJurisdictionScopes,
+  findDistrictScope,
 };
 
 // ─── India Administrative Hierarchy (Configurable for all 28 States + 8 UTs) ───
@@ -36,7 +44,11 @@ export const INDIA_ADMIN_HIERARCHY: StateDistrictHierarchy[] = INDIA_MASTER_GEOG
 }));
 
 // ─── Jurisdiction Presets for Command Center & Role-aware GIS ───
-export const JURISDICTION_PRESETS: JurisdictionScope[] = CORE_JURISDICTION_PRESETS;
+// All-India registry: National + every State/UT + every district/city, followed by special scopes.
+export const JURISDICTION_PRESETS: JurisdictionScope[] = [
+  ...getAllJurisdictionScopes(),
+  ...CORE_JURISDICTION_PRESETS.filter((preset) => preset.level === 'operational_area' || preset.level === 'citizen'),
+];
 
 
 // ─── Seed Roads for Closed-Loop Routing & Blockage Simulation ───
@@ -223,6 +235,34 @@ export const MOCK_TEAMS: Team[] = [
   { id: 'TEAM-012', name: 'Odisha Health Emergency — Bhubaneswar Medical Unit', type: 'Medical', status: 'deployed', commandLevel: 'state', state: 'Odisha', strength: 35, assignedIncidentId: 'INC-2024-007', eta: 'On Scene', contactNumber: '+91-674-2341234' },
   { id: 'TEAM-013', name: 'NDRF Battalion 2 — Guwahati Reserve', type: 'NDRF', status: 'standby', commandLevel: 'national', state: 'Assam', strength: 46, contactNumber: '+91-361-2341234' },
   { id: 'TEAM-014', name: 'Karnataka SDRF — Bengaluru Reserve', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Karnataka', strength: 32, contactNumber: '+91-80-22341234' },
+  // State/UT reserve units — one for every remaining State & Union Territory so every city is covered
+  { id: 'TEAM-015', name: 'Arunachal Pradesh SDRF — Itanagar Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Arunachal Pradesh', strength: 28, contactNumber: '+91-360-2341234' },
+  { id: 'TEAM-016', name: 'Bihar SDRF — Patna Flood Response Battalion', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Bihar', strength: 40, contactNumber: '+91-612-2341234' },
+  { id: 'TEAM-017', name: 'Chandigarh Fire & Emergency — Sector Response Unit', type: 'Fire', status: 'standby', commandLevel: 'state', state: 'Chandigarh', strength: 20, contactNumber: '+91-172-2341234' },
+  { id: 'TEAM-018', name: 'Chhattisgarh SDRF — Raipur Rescue Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Chhattisgarh', strength: 32, contactNumber: '+91-771-2341234' },
+  { id: 'TEAM-019', name: 'Delhi Disaster Response Force — Central Unit', type: 'Civil Defence', status: 'available', commandLevel: 'state', state: 'Delhi', strength: 40, contactNumber: '+91-11-23412345' },
+  { id: 'TEAM-020', name: 'Goa SDRF — Panaji Coastal Rescue Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Goa', strength: 22, contactNumber: '+91-832-2341234' },
+  { id: 'TEAM-021', name: 'Haryana SDRF — Panchkula Quick Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Haryana', strength: 30, contactNumber: '+91-172-2341235' },
+  { id: 'TEAM-022', name: 'J&K SDRF — Srinagar Valley Rescue Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Jammu and Kashmir', strength: 34, contactNumber: '+91-194-2341234' },
+  { id: 'TEAM-023', name: 'Jharkhand SDRF — Ranchi Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Jharkhand', strength: 30, contactNumber: '+91-651-2341234' },
+  { id: 'TEAM-024', name: 'Kerala Fire & Rescue — Kochi Coastal Unit', type: 'Fire', status: 'standby', commandLevel: 'state', state: 'Kerala', strength: 26, contactNumber: '+91-484-2341234' },
+  { id: 'TEAM-025', name: 'Ladakh Civil Defence — Leh High-Altitude Rescue Unit', type: 'Civil Defence', status: 'standby', commandLevel: 'state', state: 'Ladakh', strength: 16, contactNumber: '+91-1982-234123' },
+  { id: 'TEAM-026', name: 'Lakshadweep Disaster Response Unit — Kavaratti', type: 'Civil Defence', status: 'standby', commandLevel: 'state', state: 'Lakshadweep', strength: 12, contactNumber: '+91-4896-234123' },
+  { id: 'TEAM-027', name: 'MP SDRF — Bhopal Central Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Madhya Pradesh', strength: 36, contactNumber: '+91-755-2341234' },
+  { id: 'TEAM-028', name: 'Maharashtra SDRF — Pune Regional Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Maharashtra', strength: 42, contactNumber: '+91-20-23412345' },
+  { id: 'TEAM-029', name: 'Manipur SDRF — Imphal Valley Rescue Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Manipur', strength: 24, contactNumber: '+91-385-2341234' },
+  { id: 'TEAM-030', name: 'Meghalaya SDRF — Shillong Response Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Meghalaya', strength: 22, contactNumber: '+91-364-2341234' },
+  { id: 'TEAM-031', name: 'Mizoram Disaster Response Force — Aizawl Unit', type: 'Civil Defence', status: 'standby', commandLevel: 'state', state: 'Mizoram', strength: 18, contactNumber: '+91-389-2341234' },
+  { id: 'TEAM-032', name: 'Nagaland SDRF — Kohima Response Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Nagaland', strength: 20, contactNumber: '+91-370-2341234' },
+  { id: 'TEAM-033', name: 'Puducherry Fire & Rescue — Coastal Response Unit', type: 'Fire', status: 'standby', commandLevel: 'state', state: 'Puducherry', strength: 18, contactNumber: '+91-413-2341234' },
+  { id: 'TEAM-034', name: 'Punjab SDRF — Border Response Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Punjab', strength: 28, contactNumber: '+91-172-2341236' },
+  { id: 'TEAM-035', name: 'Sikkim SDRF — Gangtok Landslide Rescue Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Sikkim', strength: 22, contactNumber: '+91-3592-234123' },
+  { id: 'TEAM-036', name: 'Tripura SDRF — Agartala Response Unit', type: 'SDRF', status: 'standby', commandLevel: 'state', state: 'Tripura', strength: 24, contactNumber: '+91-381-2341234' },
+  { id: 'TEAM-037', name: 'Uttarakhand SDRF — Dehradun Mountain Rescue Unit', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Uttarakhand', strength: 32, contactNumber: '+91-135-2341234' },
+  { id: 'TEAM-038', name: 'UP SDRF — Lucknow Flood Response Battalion', type: 'SDRF', status: 'available', commandLevel: 'state', state: 'Uttar Pradesh', strength: 44, contactNumber: '+91-522-2341234' },
+  { id: 'TEAM-039', name: 'West Bengal Civil Defence — Kolkata Response Unit', type: 'Civil Defence', status: 'available', commandLevel: 'state', state: 'West Bengal', strength: 38, contactNumber: '+91-33-23412345' },
+  { id: 'TEAM-040', name: 'A&N Islands Disaster Response Unit — Port Blair', type: 'Civil Defence', status: 'standby', commandLevel: 'state', state: 'Andaman and Nicobar Islands', strength: 20, contactNumber: '+91-3192-234123' },
+  { id: 'TEAM-041', name: 'DNH & DD Disaster Response Unit — Silvassa', type: 'Civil Defence', status: 'standby', commandLevel: 'state', state: 'Dadra and Nagar Haveli and Daman and Diu', strength: 14, contactNumber: '+91-260-2341234' },
 ];
 
 // ─── Missions ───
@@ -230,30 +270,35 @@ export const MOCK_MISSIONS: Mission[] = [
   {
     id: 'MSN-001', name: 'Op Adyar Relief', priority: 'critical', status: 'active',
     assignedTeamIds: ['TEAM-001', 'TEAM-003', 'TEAM-007'], incidentId: 'INC-2024-001',
+    state: 'Tamil Nadu', district: 'Chennai',
     progress: 62, startedAt: '2024-11-15T07:15:00Z', eta: '4 hours',
     objective: 'Evacuate 45,000 residents from flooded areas and establish relief camps',
   },
   {
     id: 'MSN-002', name: 'Op Cyclone Shield — AP Coast', priority: 'critical', status: 'active',
     assignedTeamIds: ['TEAM-002', 'TEAM-004', 'TEAM-010'], incidentId: 'INC-2024-002',
+    state: 'Andhra Pradesh', district: 'Bapatla',
     progress: 35, startedAt: '2024-11-15T05:00:00Z', eta: '8 hours',
     objective: 'Pre-landfall evacuation of coastal population and critical infrastructure protection',
   },
   {
     id: 'MSN-003', name: 'Op Clearway — NH166', priority: 'high', status: 'active',
     assignedTeamIds: ['TEAM-006'], incidentId: 'INC-2024-003',
+    state: 'Himachal Pradesh', district: 'Kullu',
     progress: 20, startedAt: '2024-11-15T09:00:00Z', eta: '6 hours',
     objective: 'Clear landslide debris from NH-166 and rescue stranded persons',
   },
   {
     id: 'MSN-004', name: 'Op Firewall — Pandesara', priority: 'high', status: 'active',
     assignedTeamIds: ['TEAM-008', 'TEAM-009'], incidentId: 'INC-2024-004',
+    state: 'Gujarat', district: 'Surat',
     progress: 55, startedAt: '2024-11-15T07:45:00Z', eta: '3 hours',
     objective: 'Contain chemical fire and prevent spread to adjacent facilities',
   },
   {
     id: 'MSN-005', name: 'Op Heatshield — Odisha', priority: 'medium', status: 'active',
     assignedTeamIds: ['TEAM-012'], incidentId: 'INC-2024-007',
+    state: 'Odisha', district: 'Bhubaneswar',
     progress: 80, startedAt: '2024-11-14T00:00:00Z', eta: 'Ongoing',
     objective: 'Deploy cooling centers and medical teams across 8 districts',
   },

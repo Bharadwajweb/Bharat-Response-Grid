@@ -23,7 +23,7 @@ import { useAppStore } from '../store/appStore';
 import { useIncidentStore } from '../store/incidentStore';
 import {
   MOCK_KPI, MOCK_TEAMS, MOCK_SHELTERS, MOCK_ROADS,
-  JURISDICTION_PRESETS
+  JURISDICTION_PRESETS, INDIA_NATIONAL_SCOPE
 } from '../data/mockData';
 import { SeverityBadge, StatusBadge, TypeBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -81,6 +81,36 @@ const INCIDENT_ICONS: Record<Severity, L.DivIcon> = {
 
 const SHELTER_ICON = createMapDivIcon('🏠', '#16A34A');
 const TEAM_ICON = createMapDivIcon('🛡️', '#2563EB', 'NDRF');
+
+// ─── All-India Jump Focus Catalog (every State, UT and city/district) ───
+const SCOPE_BY_ID = new Map(JURISDICTION_PRESETS.map((scope) => [scope.id, scope]));
+const STATE_SCOPE_OPTIONS = JURISDICTION_PRESETS.filter((scope) => scope.level === 'state');
+const CITY_SCOPE_GROUPS = STATE_SCOPE_OPTIONS.map((stateScope) => ({
+  stateScope,
+  cities: JURISDICTION_PRESETS.filter(
+    (scope) => scope.level === 'district' && scope.state === stateScope.state
+  ),
+}));
+const SPECIAL_SCOPE_OPTIONS = JURISDICTION_PRESETS.filter(
+  (scope) => scope.level === 'operational_area' || scope.level === 'citizen'
+);
+const TOTAL_CITY_SCOPES = CITY_SCOPE_GROUPS.reduce((total, group) => total + group.cities.length, 0);
+const QUICK_CITY_FOCUS = [
+  { state: 'Tamil Nadu', district: 'Chennai' },
+  { state: 'Maharashtra', district: 'Mumbai' },
+  { state: 'Delhi', district: 'New Delhi' },
+  { state: 'West Bengal', district: 'Kolkata' },
+  { state: 'Karnataka', district: 'Bengaluru Urban' },
+  { state: 'Telangana', district: 'Hyderabad' },
+  { state: 'Gujarat', district: 'Ahmedabad' },
+  { state: 'Uttar Pradesh', district: 'Lucknow' },
+]
+  .map(({ state, district }) =>
+    JURISDICTION_PRESETS.find(
+      (scope) => scope.level === 'district' && scope.state === state && scope.district === district
+    )
+  )
+  .filter((scope): scope is NonNullable<typeof scope> => Boolean(scope));
 
 // ─── Map View Synchronizer Component ───
 const MapCenterUpdater: React.FC<{ center: [number, number]; zoom: number }> = ({ center, zoom }) => {
@@ -616,22 +646,69 @@ export const CommandOverviewPage: React.FC = () => {
                 )}
               </MapContainer>
 
-              {/* Floating Quick Jurisdiction Preset Bar */}
-              <div className="absolute bottom-3 left-3 z-[1000] bg-[#07111F]/90 backdrop-blur-md p-1 rounded-xl border border-white/15 shadow-xl flex items-center gap-1 flex-wrap max-w-full">
+              {/* Floating Jump Focus Bar — every State, UT and city/district of India */}
+              <div className="absolute bottom-3 left-3 right-3 sm:right-auto z-[1000] bg-[#07111F]/90 backdrop-blur-md p-1.5 rounded-xl border border-white/15 shadow-xl flex items-center gap-1 flex-wrap max-w-full">
                 <span className="text-[10px] text-slate-400 font-bold px-2 uppercase">Jump Focus:</span>
-                {JURISDICTION_PRESETS.slice(0, 6).map((preset) => (
+                <button
+                  onClick={() => setJurisdiction(INDIA_NATIONAL_SCOPE)}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
+                    activeJurisdiction.id === INDIA_NATIONAL_SCOPE.id
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                      : 'text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  INDIA
+                </button>
+                {QUICK_CITY_FOCUS.map((cityScope) => (
                   <button
-                    key={preset.id}
-                    onClick={() => setJurisdiction(preset)}
+                    key={cityScope.id}
+                    onClick={() => setJurisdiction(cityScope)}
+                    title={`${cityScope.district}, ${cityScope.state}`}
                     className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
-                      activeJurisdiction.id === preset.id
+                      activeJurisdiction.id === cityScope.id
                         ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                         : 'text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    {preset.shortLabel}
+                    {cityScope.district}
                   </button>
                 ))}
+                <label className="flex items-center">
+                  <span className="sr-only">Jump focus to any State, Union Territory, city or district</span>
+                  <select
+                    value={SCOPE_BY_ID.has(activeJurisdiction.id) ? activeJurisdiction.id : INDIA_NATIONAL_SCOPE.id}
+                    onChange={(event) => {
+                      const scope = SCOPE_BY_ID.get(event.target.value);
+                      if (scope) setJurisdiction(scope);
+                    }}
+                    className="max-w-[170px] rounded-lg bg-[#0D1828] border border-cyan-500/30 px-2 py-1 text-[11px] font-semibold text-cyan-200 focus:outline-none focus:border-cyan-400"
+                  >
+                    <option value={INDIA_NATIONAL_SCOPE.id}>All India · {TOTAL_CITY_SCOPES} cities</option>
+                    <optgroup label="States & Union Territories">
+                      {STATE_SCOPE_OPTIONS.map((stateScope) => (
+                        <option key={stateScope.id} value={stateScope.id}>
+                          {stateScope.state} (State/UT)
+                        </option>
+                      ))}
+                    </optgroup>
+                    {CITY_SCOPE_GROUPS.map(({ stateScope, cities }) => (
+                      <optgroup key={stateScope.id} label={stateScope.state}>
+                        {cities.map((cityScope) => (
+                          <option key={cityScope.id} value={cityScope.id}>
+                            {cityScope.district}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    <optgroup label="Special Scopes">
+                      {SPECIAL_SCOPE_OPTIONS.map((scope) => (
+                        <option key={scope.id} value={scope.id}>
+                          {scope.shortLabel}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
               </div>
             </div>
           </div>

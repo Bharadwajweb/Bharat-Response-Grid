@@ -149,6 +149,7 @@ npm run start
 ## 8. License & Attribution
 
 - **Cartography**: © [OpenStreetMap](https://www.openstreetmap.org/) contributors (ODbL).
+- **Administrative Geography**: District registry from the Local Government Directory (LGD); district coordinates in `src/data/districtCentroids.json` are derived from curated reference cities and public district boundary geometry (GADM via `divya-akula/GeoJson-Data-India`). Districts created after that boundary snapshot fall back to their State/UT centre.
 - **Atmospheric Data**: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - **Seismic Telemetry**: [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/) (Public Domain).
 - **Guidelines**: Compliant with NDMA National Disaster Management Guidelines and Sendai Framework Priority 4.

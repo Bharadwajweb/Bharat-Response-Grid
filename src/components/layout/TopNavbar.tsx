@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Menu, Bell, Sun, Moon, Globe, ChevronDown,
-  LogOut, User, Settings, Wifi, WifiOff, MapPin, AlertCircle
+  LogOut, User, Settings, Wifi, WifiOff, AlertCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store/appStore';
@@ -10,14 +10,13 @@ import { authClient } from '../../utils/auth-client';
 import { mutate } from 'swr';
 import { UserAvatar } from '../ui/Overlay';
 import { Badge } from '../ui/Badge';
-import { JURISDICTION_PRESETS } from '../../data/mockData';
-import type { JurisdictionScope } from '../../types';
+import { CommandScopeSelector } from './CommandScopeSelector';
 
 export const TopNavbar: React.FC = () => {
   const { i18n } = useTranslation();
   const {
     currentUser, theme, toggleTheme, setLanguage, language,
-    setSidebarMobileOpen, webSocketStatus, activeJurisdiction, setJurisdiction,
+    setSidebarMobileOpen, webSocketStatus,
     onlineResponders, notificationCount,
   } = useAppStore();
   const navigate = useNavigate();
@@ -25,7 +24,6 @@ export const TopNavbar: React.FC = () => {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
-  const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
@@ -37,11 +35,6 @@ export const TopNavbar: React.FC = () => {
     i18n.changeLanguage(lang);
     setLanguage(lang);
     setLangOpen(false);
-  };
-
-  const handleSelectJurisdiction = (scope: JurisdictionScope) => {
-    setJurisdiction(scope);
-    setScopeMenuOpen(false);
   };
 
   // True WebSocket status rendering (never fake)
@@ -90,53 +83,8 @@ export const TopNavbar: React.FC = () => {
           <span>DEMO / RESEARCH SYSTEM</span>
         </div>
 
-        {/* Command Scope Dropdown */}
-        <div className="relative">
-          <button
-            onClick={() => setScopeMenuOpen(!scopeMenuOpen)}
-            className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0F1E33] hover:bg-[#152843] border border-cyan-500/30 text-xs font-semibold text-cyan-300 transition-colors shadow-sm"
-            title="Switch Command Jurisdiction Scope"
-          >
-            <MapPin size={13} className="text-cyan-400 flex-shrink-0" />
-            <span className="tracking-wide uppercase truncate max-w-[150px] sm:max-w-[240px]">
-              {activeJurisdiction?.label || 'COMMAND SCOPE: INDIA'}
-            </span>
-            <ChevronDown size={13} className="text-cyan-400/80 flex-shrink-0" />
-          </button>
-
-          {scopeMenuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-72 bg-[#0F1E33] border border-cyan-500/30 rounded-xl shadow-2xl z-50 overflow-hidden divide-y divide-white/5 animate-in fade-in duration-100">
-              <div className="px-3 py-2 bg-[#0A1627] text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                <span>Select Command Scope</span>
-                <span className="text-cyan-400 text-[10px]">India Hierarchy</span>
-              </div>
-              <div className="max-h-72 overflow-y-auto p-1">
-                {JURISDICTION_PRESETS.map((p) => {
-                  const isSelected = activeJurisdiction?.id === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => handleSelectJurisdiction(p)}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between ${
-                        isSelected
-                          ? 'bg-cyan-500/15 text-cyan-200 font-bold border border-cyan-500/30'
-                          : 'text-slate-300 hover:bg-white/5'
-                      }`}
-                    >
-                      <div>
-                        <p className="leading-tight">{p.shortLabel}</p>
-                        <p className="text-[10px] text-slate-500 truncate max-w-[190px]">{p.description}</p>
-                      </div>
-                      <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-slate-400 font-mono">
-                        {p.level}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Command Scope Selector — all States, UTs and cities/districts of India */}
+        <CommandScopeSelector />
 
         {/* Real WebSocket status */}
         <div className="hidden sm:block flex-shrink-0">

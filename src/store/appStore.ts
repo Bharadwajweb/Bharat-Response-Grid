@@ -91,9 +91,18 @@ export const useAppStore = create<AppState>((set, get) => {
       if (user) {
         // Automatically align jurisdiction with user's assignment
         if (user.districtAssigned) {
-          const match = JURISDICTION_PRESETS.find(
-            (p) => p.district?.toLowerCase() === user.districtAssigned?.toLowerCase()
-          );
+          const districtQuery = user.districtAssigned.toLowerCase();
+          const stateQuery = user.stateAssigned?.toLowerCase();
+          const match =
+            JURISDICTION_PRESETS.find(
+              (p) =>
+                p.level === 'district' &&
+                p.district?.toLowerCase() === districtQuery &&
+                (!stateQuery || p.state?.toLowerCase() === stateQuery)
+            ) ||
+            JURISDICTION_PRESETS.find(
+              (p) => p.level === 'district' && p.district?.toLowerCase() === districtQuery
+            );
           if (match) set({ activeJurisdiction: match });
         } else if (user.stateAssigned) {
           const match = JURISDICTION_PRESETS.find(

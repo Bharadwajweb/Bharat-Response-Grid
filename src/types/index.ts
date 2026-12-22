@@ -333,6 +333,9 @@ export interface Mission {
   status: MissionStatus;
   assignedTeamIds: string[];
   incidentId: string;
+  /** Theatre of operations — State/UT and city/district of the mission. */
+  state?: string;
+  district?: string;
   progress: number; // 0-100
   startedAt: string;
   eta?: string;
