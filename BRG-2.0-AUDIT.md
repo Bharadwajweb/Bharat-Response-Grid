@@ -99,3 +99,15 @@ The FastAPI prototype only defines `/api/system/status`, `/api/decision/analyze`
 ## Changed files
 
 - `BRG-2.0-AUDIT.md` — added this architecture and gap analysis. No application code, feature, dependency, deployment configuration or dataset was changed.
+
+## Post-audit progress (2026-12-22)
+
+Tracked against the phases above; this section records what has since been implemented on `v0/software-implementation-tools-82c0dd24`.
+
+- **P0 #6 advisories — resolved.** `express` 5.3.0, `ws` 8.23.4 and `react-router-dom` 7.18.8 with pnpm overrides for `body-parser >= 2.4.0` and `qs >= 6.16.1`; `pnpm audit --prod` now reports no known vulnerabilities.
+- **P1 #10 contracts — partial.** Endpoint, provenance and methodology documentation added for Flood (`docs/FLOOD_INTELLIGENCE.md`), Cyclone (`docs/CYCLONE_INTELLIGENCE.md`) and Fire (`docs/FIRE_INTELLIGENCE.md`) modules; runtime validation uses Zod at the Flood and secure-incident boundaries.
+- **P2 #13 tests — partial.** `pnpm test` covers feed adapters, flood, cyclone and fire engines plus API security boundaries (47 tests).
+- **P2 #14 hygiene — resolved.** `packageManager: pnpm@10.34.3` declared, duplicate `bun.lock` removed, single pnpm lockfile.
+- **New intelligence modules.** Cyclone Intelligence (`/cyclone`, `/api/cyclone`) and Fire Intelligence (`/fire`, `/api/fire`) added with explainable scoring, provenance status, 60-unit coastal hub and 46-settlement reference tables.
+- **Spec §10 rate limiting.** Baseline 300 requests/minute per-client limiter applied to `/api` (`src/server/middleware/rateLimit.ts`), in addition to the stricter Flood scenario limit.
+- **Still open.** CAP alert signing/distribution, OSRM road-network routing, PostGIS spatial queries, official IMD/CWC/INCOIS/Bhuvan authorised feeds, OpenAPI file, Redis/Docker deployment topology, full accessibility and browser-test coverage.

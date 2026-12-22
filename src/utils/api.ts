@@ -16,9 +16,13 @@ import type {
   FloodStation,
   FloodStationAssessment,
 } from '../types/flood';
+import type { CycloneEventDetail, CycloneOverviewResponse } from '../types/cyclone';
+import type { FireOverviewResponse } from '../types/fire';
 
 const API_BASE = '/api';
 const FLOOD_API = `${API_BASE}/flood`;
+const CYCLONE_API = `${API_BASE}/cyclone`;
+const FIRE_API = `${API_BASE}/fire`;
 
 export async function getSystemStatus() {
   const res = await fetch(`${API_BASE}/system/status`);
@@ -217,5 +221,26 @@ export async function assessFloodScenarioApi(input: FloodScenarioInput): Promise
   if (res.status === 429) throw new Error('Too many scenario assessments. Please wait a minute and try again.');
   if (res.status === 404) throw new Error('Baseline station not found');
   if (!res.ok) throw new Error('Flood scenario assessment failed');
+  return res.json();
+}
+
+// ─── Cyclone Intelligence API ───
+export async function fetchCycloneOverviewApi(): Promise<CycloneOverviewResponse> {
+  const res = await fetch(`${CYCLONE_API}/overview`);
+  if (!res.ok) throw new Error('Failed to fetch cyclone intelligence');
+  return res.json();
+}
+
+export async function fetchCycloneEventApi(id: string): Promise<{ status: string; data: CycloneEventDetail }> {
+  const res = await fetch(`${CYCLONE_API}/event/${encodeURIComponent(id)}`);
+  if (res.status === 404) throw new Error('Cyclone event not found');
+  if (!res.ok) throw new Error('Failed to fetch cyclone event geometry');
+  return res.json();
+}
+
+// ─── Fire Intelligence API ───
+export async function fetchFireOverviewApi(): Promise<FireOverviewResponse> {
+  const res = await fetch(`${FIRE_API}/overview`);
+  if (!res.ok) throw new Error('Failed to fetch fire intelligence');
   return res.json();
 }

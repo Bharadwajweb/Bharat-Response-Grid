@@ -89,6 +89,9 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 | `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement |
 | `/weather` | **Weather Intelligence** | Live Open-Meteo telemetry (temp, gusts, rain, hourly/7-day forecast) across 9 Indian hubs |
 | `/earthquakes` | **Earthquake Observations** | Live USGS seismographic feed (magnitudes, depths, epicenters). *Notice: No prediction claimed* |
+| `/flood` | **Flood Intelligence** | Explainable flood-risk scoring across 17 river corridors from Open-Meteo rainfall, GloFAS discharge, terrain, population and historical context — see `docs/FLOOD_INTELLIGENCE.md` |
+| `/cyclone` | **Cyclone Intelligence** | GDACS observed tracks, 60/90/120 km/h wind swaths and forecast cones screened against 60 coastal hubs — see `docs/CYCLONE_INTELLIGENCE.md` |
+| `/fire` | **Fire Intelligence** | NASA FIRMS VIIRS active-fire detections clustered by 0.25° grid cell with settlement proximity and GDACS wildfire events — see `docs/FIRE_INTELLIGENCE.md` |
 | `/simulation` | **Threat Simulation** | Scenario modeling (Cyclone, Flood, Landslide, Fire) with impact zones and timeline |
 | `/resources` | **Resources & Shelters** | Capacity meters, food/water stocks, medical staffing, NDRF/SDRF equipment fleet |
 | `/communications` | **Command Channels** | Secure multi-echelon channels (Central, State, District, Medical, Rescue) |
@@ -105,13 +108,15 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Leaflet, Framer Motion, Chart.js, Lucide Icons, Zustand, i18next (English, Hindi, Tamil, Telugu).
 - **Backend**: Express & Node.js 22 full-stack integration (`server.ts`) with WebSocket (`ws`), plus Python FastAPI modular architecture (`backend/`).
 - **Database**: PostgreSQL schema specification + high-performance In-Memory Repository with persistence.
-- **External Feeds**: Open-Meteo API, USGS Global Seismographic Network, OpenStreetMap Cartography.
+- **External Feeds**: Open-Meteo API (weather, rainfall, GloFAS discharge, elevation), USGS earthquakes, GDACS tropical-cyclone geometry and wildfire events, NASA FIRMS VIIRS active-fire CSV, OpenStreetMap / Esri canvas cartography. IMD, CWC, INCOIS and Bhuvan adapters report `OFFLINE` until authorised access is configured.
 
 ---
 
 ## 6. Research Safety & Scientific Transparency Rules
 
 - **No Earthquake Prediction**: BRG displays observed seismic telemetry only. Earthquakes cannot be predicted scientifically.
+- **Hazard Intelligence Is Planning-Grade**: Flood, Cyclone and Fire scores are transparent heuristics on open or modelled feeds; they are not official IMD/CWC/INCOIS/forest-department warnings, and satellite thermal anomalies are not confirmed wildfires. Missing inputs are reported as missing and never treated as zero risk.
+- **Map Views**: The satellite imagery basemap is available only on the India GIS page; hazard modules use the stylized dark canvas basemap.
 - **Decision Support, Not Guaranteed Safety**: All evacuation routes are marked as *"model-estimated lower-risk corridors"*.
 - **Data Status Transparency**: Every component clearly indicates its operational mode:
   - `LIVE`: Telemetry fetched in real time with timestamp.

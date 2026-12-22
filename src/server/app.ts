@@ -4,6 +4,9 @@ import { auth } from './auth';
 import { apiRouter } from './routes/api';
 import { persistentRouter } from './routes/persistent-incidents';
 import { floodRouter } from './routes/flood';
+import { cycloneRouter } from './routes/cyclone';
+import { fireRouter } from './routes/fire';
+import { apiRateLimit } from './middleware/rateLimit';
 import { analysisSchemas } from './routes/analysis-validation';
 
 export const app = express();
@@ -22,6 +25,7 @@ const requireAuthConfiguration: express.RequestHandler = (_req, res, next) => {
 };
 app.all(/^\/api\/auth\/(?!login$|me$).*/, requireAuthConfiguration, toNodeHandler(auth));
 app.use(express.json({ limit: '64kb' }));
+app.use('/api', apiRateLimit);
 app.use('/api/secure', requireAuthConfiguration, (req, res, next) => {
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) {
     try {
@@ -33,6 +37,8 @@ app.use('/api/secure', requireAuthConfiguration, (req, res, next) => {
 }, persistentRouter);
 
 app.use('/api/flood', floodRouter);
+app.use('/api/cyclone', cycloneRouter);
+app.use('/api/fire', fireRouter);
 
 app.use('/api', (req, res, next) => {
   const path = req.path.toLowerCase().replace(/\/+$/, '');

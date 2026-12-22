@@ -12,6 +12,8 @@ const ThreatSimulationPage = React.lazy(() => import('./pages/ThreatSimulationPa
 const DecisionSupportPage = React.lazy(() => import('./pages/DecisionSupportPage').then((module) => ({ default: module.DecisionSupportPage })));
 const EarthquakeIntelligencePage = React.lazy(() => import('./pages/EarthquakeIntelligencePage').then((module) => ({ default: module.EarthquakeIntelligencePage })));
 const FloodIntelligencePage = React.lazy(() => import('./pages/FloodIntelligencePage').then((module) => ({ default: module.FloodIntelligencePage })));
+const CycloneIntelligencePage = React.lazy(() => import('./pages/CycloneIntelligencePage').then((module) => ({ default: module.CycloneIntelligencePage })));
+const FireIntelligencePage = React.lazy(() => import('./pages/FireIntelligencePage').then((module) => ({ default: module.FireIntelligencePage })));
 const ResearchEvaluationPage = React.lazy(() => import('./pages/ResearchEvaluationPage').then((module) => ({ default: module.ResearchEvaluationPage })));
 const SystemStatusPage = React.lazy(() => import('./pages/SystemStatusPage').then((module) => ({ default: module.SystemStatusPage })));
 const ResourceManagementPage = React.lazy(() => import('./pages/ResourceManagementPage').then((module) => ({ default: module.ResourceManagementPage })));
@@ -115,6 +117,8 @@ function App() {
           <Route path="weather" element={<WeatherIntelligencePage />} />
           <Route path="earthquakes" element={<EarthquakeIntelligencePage />} />
           <Route path="flood" element={<FloodIntelligencePage />} />
+        <Route path="cyclone" element={<CycloneIntelligencePage />} />
+        <Route path="fire" element={<FireIntelligencePage />} />
           <Route path="simulation" element={<ThreatSimulationPage />} />
           <Route path="disaster-replay" element={<ThreatSimulationPage />} />
           <Route path="shelters" element={<ResourceManagementPage />} />
