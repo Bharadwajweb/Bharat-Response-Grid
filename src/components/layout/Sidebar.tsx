@@ -5,7 +5,7 @@ import {
   LayoutDashboard, AlertTriangle, Radio, Map, Cloud, Zap, Package,
   MessageSquare, BarChart3, Users, Settings, Shield, ChevronLeft,
   ChevronRight, LogOut, X, Activity, Compass, FlaskConical, Server,
-  Home, HeartPulse, Route, Bell, History, FileText
+  Home, HeartPulse, Route, Bell, History, FileText, Waves
 } from 'lucide-react';
 import { useAppStore } from '../../store/appStore';
 import { UserAvatar } from '../ui/Overlay';
@@ -38,6 +38,7 @@ const NAV_SECTIONS: NavSection[] = [
       { to: '/incidents', icon: AlertTriangle, label: 'Live Incidents' },
       { to: '/risk-intelligence', icon: Compass, label: 'Risk & Analytics' },
       { to: '/weather', icon: Cloud, label: 'Weather' },
+      { to: '/flood', icon: Waves, label: 'Flood Intelligence' },
       { to: '/earthquakes', icon: Activity, label: 'Earthquakes' },
       { to: '/decision-support', icon: Compass, label: 'Decision Support' },
     ],

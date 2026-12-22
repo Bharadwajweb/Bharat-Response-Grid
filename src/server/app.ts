@@ -3,6 +3,7 @@ import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth';
 import { apiRouter } from './routes/api';
 import { persistentRouter } from './routes/persistent-incidents';
+import { floodRouter } from './routes/flood';
 import { analysisSchemas } from './routes/analysis-validation';
 
 export const app = express();
@@ -30,6 +31,8 @@ app.use('/api/secure', requireAuthConfiguration, (req, res, next) => {
   }
   next();
 }, persistentRouter);
+
+app.use('/api/flood', floodRouter);
 
 app.use('/api', (req, res, next) => {
   const path = req.path.toLowerCase().replace(/\/+$/, '');

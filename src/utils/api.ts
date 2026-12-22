@@ -8,8 +8,17 @@ import type {
   ResearchEvaluationResult,
   CAPAlert,
 } from '../types';
+import type {
+  FloodOverviewResponse,
+  FloodScenarioInput,
+  FloodScenarioResult,
+  FloodSourceStatus,
+  FloodStation,
+  FloodStationAssessment,
+} from '../types/flood';
 
 const API_BASE = '/api';
+const FLOOD_API = `${API_BASE}/flood`;
 
 export async function getSystemStatus() {
   const res = await fetch(`${API_BASE}/system/status`);
@@ -166,5 +175,47 @@ export async function triggerClosedLoopBlockRoadApi(params?: {
     body: JSON.stringify(params || {}),
   });
   if (!res.ok) throw new Error('Closed loop operation failed');
+  return res.json();
+}
+
+// ─── Flood Intelligence API ───
+export async function fetchFloodOverviewApi(): Promise<FloodOverviewResponse> {
+  const res = await fetch(`${FLOOD_API}/overview`);
+  if (!res.ok) throw new Error('Failed to fetch flood intelligence');
+  return res.json();
+}
+
+export async function fetchFloodStationsApi(): Promise<{ status: string; total: number; data: FloodStation[] }> {
+  const res = await fetch(`${FLOOD_API}/stations`);
+  if (!res.ok) throw new Error('Failed to fetch flood stations');
+  return res.json();
+}
+
+export async function fetchFloodStationApi(id: string): Promise<{ status: string; data: FloodStationAssessment }> {
+  const res = await fetch(`${FLOOD_API}/station/${encodeURIComponent(id)}`);
+  if (res.status === 404) throw new Error('Flood station not found');
+  if (!res.ok) throw new Error('Failed to fetch flood station assessment');
+  return res.json();
+}
+
+export async function fetchFloodSourcesApi(): Promise<{ status: string; data: FloodSourceStatus[] }> {
+  const res = await fetch(`${FLOOD_API}/sources`);
+  if (!res.ok) throw new Error('Failed to fetch flood data sources');
+  return res.json();
+}
+
+export async function assessFloodScenarioApi(input: FloodScenarioInput): Promise<{ status: string; data: FloodScenarioResult }> {
+  const res = await fetch(`${FLOOD_API}/assess`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || 'Invalid scenario inputs');
+  }
+  if (res.status === 429) throw new Error('Too many scenario assessments. Please wait a minute and try again.');
+  if (res.status === 404) throw new Error('Baseline station not found');
+  if (!res.ok) throw new Error('Flood scenario assessment failed');
   return res.json();
 }
