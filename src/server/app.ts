@@ -6,6 +6,7 @@ import { persistentRouter } from './routes/persistent-incidents';
 import { floodRouter } from './routes/flood';
 import { cycloneRouter } from './routes/cyclone';
 import { fireRouter } from './routes/fire';
+import { earthquakeRouter } from './routes/earthquake';
 import { apiRateLimit } from './middleware/rateLimit';
 import { analysisSchemas } from './routes/analysis-validation';
 
@@ -39,6 +40,7 @@ app.use('/api/secure', requireAuthConfiguration, (req, res, next) => {
 app.use('/api/flood', floodRouter);
 app.use('/api/cyclone', cycloneRouter);
 app.use('/api/fire', fireRouter);
+app.use('/api/earthquake', earthquakeRouter);
 
 app.use('/api', (req, res, next) => {
   const path = req.path.toLowerCase().replace(/\/+$/, '');

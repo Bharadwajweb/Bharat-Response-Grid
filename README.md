@@ -88,7 +88,7 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 | `/decision-support` | **Decision Intelligence** | Core research engine: hazard kinematics, safe vectors, evacuation corridors, explainable reasoning |
 | `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement |
 | `/weather` | **Weather Intelligence** | Live Open-Meteo telemetry (temp, gusts, rain, hourly/7-day forecast) across 9 Indian hubs |
-| `/earthquakes` | **Earthquake Observations** | Live USGS seismographic feed (magnitudes, depths, epicenters). *Notice: No prediction claimed* |
+| `/earthquakes` | **Earthquake Intelligence** | Observed USGS solutions screened against 46 reference cities with depth/energy analysis, explainable impact scoring and 30-day seismicity analytics — see `docs/EARTHQUAKE_INTELLIGENCE.md`. *No prediction claimed* |
 | `/flood` | **Flood Intelligence** | Explainable flood-risk scoring across 17 river corridors from Open-Meteo rainfall, GloFAS discharge, terrain, population and historical context — see `docs/FLOOD_INTELLIGENCE.md` |
 | `/cyclone` | **Cyclone Intelligence** | GDACS observed tracks, 60/90/120 km/h wind swaths and forecast cones screened against 60 coastal hubs — see `docs/CYCLONE_INTELLIGENCE.md` |
 | `/fire` | **Fire Intelligence** | NASA FIRMS VIIRS active-fire detections clustered by 0.25° grid cell with settlement proximity and GDACS wildfire events — see `docs/FIRE_INTELLIGENCE.md` |
@@ -115,7 +115,7 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 ## 6. Research Safety & Scientific Transparency Rules
 
 - **No Earthquake Prediction**: BRG displays observed seismic telemetry only. Earthquakes cannot be predicted scientifically.
-- **Hazard Intelligence Is Planning-Grade**: Flood, Cyclone and Fire scores are transparent heuristics on open or modelled feeds; they are not official IMD/CWC/INCOIS/forest-department warnings, and satellite thermal anomalies are not confirmed wildfires. Missing inputs are reported as missing and never treated as zero risk.
+- **Hazard Intelligence Is Planning-Grade**: Flood, Cyclone, Fire and Earthquake scores are transparent heuristics on open or modelled feeds; they are not official IMD/CWC/INCOIS/forest-department warnings or USGS PAGER/ShakeMap products, and satellite thermal anomalies are not confirmed wildfires. Missing inputs are reported as missing and never treated as zero risk.
 - **Map Views**: The satellite imagery basemap is available only on the India GIS page; hazard modules use the stylized dark canvas basemap.
 - **Decision Support, Not Guaranteed Safety**: All evacuation routes are marked as *"model-estimated lower-risk corridors"*.
 - **Data Status Transparency**: Every component clearly indicates its operational mode:

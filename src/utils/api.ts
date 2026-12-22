@@ -18,11 +18,13 @@ import type {
 } from '../types/flood';
 import type { CycloneEventDetail, CycloneOverviewResponse } from '../types/cyclone';
 import type { FireOverviewResponse } from '../types/fire';
+import type { EarthquakeOverviewResponse } from '../types/earthquake';
 
 const API_BASE = '/api';
 const FLOOD_API = `${API_BASE}/flood`;
 const CYCLONE_API = `${API_BASE}/cyclone`;
 const FIRE_API = `${API_BASE}/fire`;
+const EARTHQUAKE_API = `${API_BASE}/earthquake`;
 
 export async function getSystemStatus() {
   const res = await fetch(`${API_BASE}/system/status`);
@@ -242,5 +244,12 @@ export async function fetchCycloneEventApi(id: string): Promise<{ status: string
 export async function fetchFireOverviewApi(): Promise<FireOverviewResponse> {
   const res = await fetch(`${FIRE_API}/overview`);
   if (!res.ok) throw new Error('Failed to fetch fire intelligence');
+  return res.json();
+}
+
+// ─── Earthquake Intelligence API ───
+export async function fetchEarthquakeOverviewApi(): Promise<EarthquakeOverviewResponse> {
+  const res = await fetch(`${EARTHQUAKE_API}/overview`);
+  if (!res.ok) throw new Error('Failed to fetch earthquake intelligence');
   return res.json();
 }

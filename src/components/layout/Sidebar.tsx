@@ -41,7 +41,7 @@ const NAV_SECTIONS: NavSection[] = [
       { to: '/flood', icon: Waves, label: 'Flood Intelligence' },
       { to: '/cyclone', icon: Wind, label: 'Cyclone Intelligence' },
       { to: '/fire', icon: Flame, label: 'Fire Intelligence' },
-      { to: '/earthquakes', icon: Activity, label: 'Earthquakes' },
+      { to: '/earthquakes', icon: Activity, label: 'Earthquake Intelligence' },
       { to: '/decision-support', icon: Compass, label: 'Decision Support' },
     ],
   },

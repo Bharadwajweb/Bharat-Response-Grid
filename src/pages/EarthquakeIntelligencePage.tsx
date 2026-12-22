@@ -1,342 +1,386 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
+import useSWR from 'swr';
 import {
   Activity,
-  Globe,
-  RefreshCw,
-  Info,
-  MapPin,
+  BookOpen,
   ExternalLink,
+  Gauge,
+  Info,
+  Radio,
+  RefreshCw,
+  ShieldAlert,
+  TrendingUp,
 } from 'lucide-react';
-import { fetchLiveEarthquakesApi } from '../utils/api';
-import type { EarthquakeEvent } from '../types';
+import type { EarthquakeOverviewResponse } from '../types/earthquake';
+import { fetchEarthquakeOverviewApi } from '../utils/api';
 import { Button } from '../components/ui/Button';
+import { formatIstDateTime } from '../components/flood/floodUtils';
+import { EARTHQUAKE_STATUS_STYLES } from '../components/earthquake/earthquakeUtils';
+import { EarthquakeMap } from '../components/earthquake/EarthquakeMap';
+import { EarthquakeEventList } from '../components/earthquake/EarthquakeEventList';
+import { EarthquakeEventPanel } from '../components/earthquake/EarthquakeEventPanel';
+import { EarthquakeHistoryPanel } from '../components/earthquake/EarthquakeHistoryPanel';
+
+const FACTOR_LABELS: Record<string, string> = {
+  magnitude: 'Magnitude',
+  depth: 'Focal depth',
+  populationExposure: 'Population exposure',
+  seismicZone: 'Seismic zone vulnerability',
+};
+
+const LoadingSkeleton: React.FC = () => (
+  <div className="space-y-5" role="status" aria-live="polite">
+    <span className="sr-only">Loading earthquake intelligence from USGS observed feeds…</span>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} className="skeleton h-24 rounded-xl" />
+      ))}
+    </div>
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-5">
+      <div className="space-y-5">
+        <div className="skeleton h-[480px] rounded-xl" />
+        <div className="skeleton h-64 rounded-xl" />
+      </div>
+      <div className="skeleton h-[560px] rounded-xl" />
+    </div>
+  </div>
+);
 
 export const EarthquakeIntelligencePage: React.FC = () => {
-  const [minMagnitude, setMinMagnitude] = useState<number>(2.5);
-  const [events, setEvents] = useState<EarthquakeEvent[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [source, setSource] = useState<'LIVE' | 'CACHED' | 'OFFLINE'>('OFFLINE');
-  const [lastUpdated, setLastUpdated] = useState<string>('');
-  const [selectedEvent, setSelectedEvent] = useState<EarthquakeEvent | null>(null);
-  const [disclaimerText, setDisclaimerText] = useState<string>('');
+  const { data, error, isLoading, isValidating, mutate } = useSWR<EarthquakeOverviewResponse>(
+    '/api/earthquake/overview',
+    fetchEarthquakeOverviewApi,
+    { refreshInterval: 5 * 60_000, revalidateOnFocus: false }
+  );
 
-  const loadEarthquakes = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetchLiveEarthquakesApi(minMagnitude);
-      setEvents(res.events);
-      setSource(res.source);
-      setLastUpdated(res.lastUpdated);
-      setDisclaimerText(res.disclaimer);
-      setSelectedEvent((prev) => res.events.find((event) => event.id === prev?.id) ?? res.events[0] ?? null);
-    } catch (err) {
-      console.error('Failed to load earthquakes', err);
-      setEvents([]);
-      setSelectedEvent(null);
-      setLastUpdated('');
-      setSource('OFFLINE');
-    } finally {
-      setLoading(false);
-    }
-  }, [minMagnitude]);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetchLiveEarthquakesApi(minMagnitude)
-      .then((res) => {
-        if (!active) return;
-        setEvents(res.events);
-        setSource(res.source);
-        setLastUpdated(res.lastUpdated);
-        setDisclaimerText(res.disclaimer);
-        setSelectedEvent((prev) => res.events.find((event) => event.id === prev?.id) ?? res.events[0] ?? null);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error('Failed to load earthquakes', err);
-        if (active) {
-          setEvents([]);
-          setSelectedEvent(null);
-          setLastUpdated('');
-          setSource('OFFLINE');
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [minMagnitude]);
+  const effectiveEventId = useMemo(() => {
+    if (!data) return null;
+    if (selectedEventId && data.events.some((event) => event.id === selectedEventId)) return selectedEventId;
+    return data.events[0]?.id ?? null;
+  }, [data, selectedEventId]);
 
-  // Statistics
-  const stats = useMemo(() => {
-    const total = events.length;
-    const maxMag = events.length > 0 ? Math.max(...events.map((e) => e.magnitude)) : 0;
-    const shallowCount = events.filter((e) => e.depthKm <= 35).length;
-    const deepCount = events.filter((e) => e.depthKm > 70).length;
-    return { total, maxMag, shallowCount, deepCount };
-  }, [events]);
-
-  const getMagColor = (mag: number) => {
-    if (mag >= 6.0) return 'text-red-400 bg-red-500/15 border-red-500/30';
-    if (mag >= 4.5) return 'text-amber-400 bg-amber-500/15 border-amber-500/30';
-    if (mag >= 3.5) return 'text-yellow-400 bg-yellow-500/15 border-yellow-500/30';
-    return 'text-blue-400 bg-blue-500/15 border-blue-500/30';
-  };
+  const selectedEvent = data ? data.events.find((event) => event.id === effectiveEventId) ?? null : null;
+  const topEvent = data?.events[0] ?? null;
+  const displayEvent = selectedEvent ?? data?.history.largest ?? null;
+  const strongestEvent = useMemo(() => {
+    if (!data || data.events.length === 0) return null;
+    return data.events.reduce((best, event) => (event.magnitude > best.magnitude ? event : best), data.events[0]);
+  }, [data]);
 
   return (
-    <div className="flex flex-col min-h-full bg-[#07111F] text-slate-100 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/8 pb-5">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+    <div className="flex flex-col min-h-full bg-[#07111F] text-slate-100">
+      <div className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+        {/* Header */}
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/8 pb-5">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300 flex-shrink-0">
               <Activity size={20} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-white">Real-Time Earthquake Observations</h1>
-                <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${
-                    source === 'LIVE'
-                      ? 'bg-green-500/15 text-green-400 border border-green-500/30'
-                      : source === 'CACHED'
-                      ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                      : 'bg-red-500/15 text-red-400 border border-red-500/30'
-                  }`}
-                >
-                  ● {source} TELEMETRY
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-white">Earthquake Intelligence</h1>
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  <Radio size={10} aria-hidden /> USGS · M2.5+ 24h · India region
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                USGS Global Seismographic Network telemetry & South Asia seismic corridor monitoring
+              <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+                Observed USGS earthquake solutions inside the India-region box (6–38°N, 68–98°E), with depth and energy analysis,
+                reference-city shaking exposure, explainable impact screening and 30-day seismicity analytics. No prediction is made.
               </p>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
-          {lastUpdated && (
-            <span className="text-xs text-slate-400">
-              Updated {new Date(lastUpdated).toLocaleTimeString('en-IN', { hour12: false })} IST
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadEarthquakes}
-            disabled={loading}
-            className="border-white/12 text-xs hover:bg-white/5"
-            icon={<RefreshCw size={13} className={loading ? 'animate-spin' : ''} />}
-          >
-            Refresh Feed
-          </Button>
-        </div>
-      </div>
-
-      {/* Mandatory Scientific Disclaimer Banner */}
-      <div className="p-3.5 bg-blue-950/20 border border-blue-500/30 rounded-xl flex items-start gap-3">
-        <Info size={18} className="text-blue-400 flex-shrink-0 mt-0.5" />
-        <div className="text-xs text-slate-300 leading-relaxed">
-          <strong className="text-blue-300 font-semibold">Important Scientific Transparency Notice: </strong>
-          {disclaimerText ||
-            'Earthquakes cannot be predicted by any scientific agency or AI model. BRG visualizes real-time seismic observations recorded by the USGS Global Seismographic Network. Impact radii represent empirical ground-motion attenuation estimates for emergency decision support.'}
-        </div>
-      </div>
-
-      {/* KPI Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase tracking-wider block">Observed Events (24h)</span>
-          <div className="text-2xl font-bold text-white font-mono mt-1">{stats.total}</div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Feed: M{minMagnitude}+</span>
-        </div>
-
-        <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase tracking-wider block">Maximum Magnitude</span>
-          <div className="text-2xl font-bold text-amber-400 font-mono mt-1">M {stats.maxMag.toFixed(1)}</div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Recorded peak</span>
-        </div>
-
-        <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase tracking-wider block">Shallow Crustal (&lt;35km)</span>
-          <div className="text-2xl font-bold text-cyan-400 font-mono mt-1">{stats.shallowCount}</div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Higher surface shaking</span>
-        </div>
-
-        <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase tracking-wider block">Deep Focus (&gt;70km)</span>
-          <div className="text-2xl font-bold text-purple-400 font-mono mt-1">{stats.deepCount}</div>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">Mantle subduction zones</span>
-        </div>
-      </div>
-
-      {/* Main Grid: Left Event Table + Right Detail & Impact Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Event List (2 cols) */}
-        <div className="lg:col-span-2 bg-[#0D1828] border border-white/8 rounded-xl overflow-hidden flex flex-col">
-          {/* Filter Bar */}
-          <div className="p-4 border-b border-white/6 flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-              <Globe size={14} className="text-blue-400" />
-              <span>Seismic Telemetry Feed</span>
-            </span>
-
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-400">Min Magnitude:</span>
-              {[2.5, 4.0, 5.0].map((val) => (
-                <button
-                  key={val}
-                  onClick={() => setMinMagnitude(val)}
-                  className={`px-2.5 py-1 rounded font-mono text-xs transition-colors ${
-                    minMagnitude === val
-                      ? 'bg-blue-600 text-white font-bold'
-                      : 'bg-[#132238] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  M{val}+
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-3 flex-shrink-0">
+            {data && (
+              <span className="text-[11px] text-slate-400 hidden sm:block text-right">
+                Assessment generated
+                <br />
+                <span className="font-mono text-slate-300">{formatIstDateTime(data.generatedAt)}</span>
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => mutate()}
+              loading={isValidating}
+              icon={<RefreshCw size={13} />}
+              className="border-white/12 text-xs hover:bg-white/5"
+            >
+              Refresh
+            </Button>
           </div>
+        </header>
 
-          {/* Table */}
-          <div className="overflow-x-auto divide-y divide-white/5 flex-1">
-            {events.length === 0 ? (
-              <div className="p-12 text-center text-xs text-slate-500">
-                {loading ? 'Ingesting USGS seismic feeds...' : 'No earthquakes observed matching selected filters'}
+        {error && !data && (
+          <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-red-200">
+              Earthquake intelligence could not be loaded. The USGS feed may be temporarily unavailable — retry shortly and rely on IMD/NDMA
+              bulletins for operational decisions.
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => mutate()} icon={<RefreshCw size={13} />} className="text-xs w-fit">
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {isLoading && !data && <LoadingSkeleton />}
+
+        {data && (
+          <>
+            {/* Disclaimer */}
+            <div className="p-3.5 bg-blue-950/25 border border-blue-500/25 rounded-xl flex items-start gap-3">
+              <Info size={17} className="text-blue-400 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-300 leading-relaxed">
+                <strong className="text-blue-300 font-semibold">Planning-grade screening — no earthquake prediction: </strong>
+                {data.disclaimer}
+              </p>
+            </div>
+
+            {/* KPI strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 uppercase tracking-wider">In-region events (24h)</span>
+                  <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${EARTHQUAKE_STATUS_STYLES[data.feed.status]}`}>
+                    {data.feed.status}
+                  </span>
+                </div>
+                {data.feed.status === 'OFFLINE' ? (
+                  <>
+                    <div className="text-2xl font-bold text-slate-500 font-mono mt-1.5">—</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">USGS past-day feed offline</span>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-white font-mono mt-1.5">{data.feed.inRegion}</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">
+                      of {data.feed.totalGlobal} global events in feed
+                    </span>
+                  </>
+                )}
               </div>
-            ) : (
-              events.map((evt) => {
-                const isSelected = selectedEvent?.id === evt.id;
-                return (
-                  <div
-                    key={evt.id}
-                    onClick={() => setSelectedEvent(evt)}
-                    className={`p-3.5 hover:bg-white/[0.03] transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                      isSelected ? 'bg-blue-500/10 border-l-2 border-blue-500' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-12 h-10 rounded-lg flex items-center justify-center font-mono font-extrabold text-sm border flex-shrink-0 ${getMagColor(
-                          evt.magnitude
-                        )}`}
-                      >
-                        {evt.magnitude.toFixed(1)}
+
+              <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 uppercase tracking-wider">Strongest in region</span>
+                  <Activity size={15} className="text-amber-400" />
+                </div>
+                {strongestEvent ? (
+                  <>
+                    <div className="text-2xl font-bold text-amber-300 font-mono mt-1.5">M {strongestEvent.magnitude.toFixed(1)}</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block truncate">
+                      {strongestEvent.place} · {Math.round(strongestEvent.depthKm)} km deep
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-slate-500 font-mono mt-1.5">—</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">No M2.5+ event in region</span>
+                  </>
+                )}
+              </div>
+
+              <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 uppercase tracking-wider">Highest impact score</span>
+                  <ShieldAlert size={15} className="text-amber-400" />
+                </div>
+                {topEvent ? (
+                  <>
+                    <div className="text-2xl font-bold text-orange-300 font-mono mt-1.5">
+                      {topEvent.impact.score ?? '—'}
+                      <span className="text-sm text-slate-500 font-semibold"> /100</span>
+                    </div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block truncate">
+                      {topEvent.impact.label}
+                      {topEvent.nearestSettlement ? ` · ${topEvent.nearestSettlement.name}` : ''}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-slate-500 font-mono mt-1.5">—</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">No recent event to score</span>
+                  </>
+                )}
+              </div>
+
+              <div className="bg-[#0D1828] border border-white/8 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 uppercase tracking-wider">
+                    {data.history.windowDays}-day M{data.history.minimumMagnitude.toFixed(1)}+ catalog
+                  </span>
+                  <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${EARTHQUAKE_STATUS_STYLES[data.history.status]}`}>
+                    {data.history.status}
+                  </span>
+                </div>
+                {data.history.status === 'OFFLINE' ? (
+                  <>
+                    <div className="text-2xl font-bold text-slate-500 font-mono mt-1.5">—</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">Regional catalog offline</span>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-white font-mono mt-1.5">{data.history.total}</div>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">
+                      {data.history.dailyAverage.toFixed(1)}/day avg · {data.history.todayCount} today
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Map + lists + panels */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-5 items-start">
+              <div className="space-y-5 min-w-0">
+                <EarthquakeMap
+                  events={data.events}
+                  historyEvents={data.history.topEvents}
+                  selectedEvent={displayEvent}
+                  feedStatus={data.feed.status}
+                  historyStatus={data.history.status}
+                  onSelectEvent={setSelectedEventId}
+                />
+                <EarthquakeEventList
+                  events={data.events}
+                  totalGlobal={data.feed.totalGlobal}
+                  feedStatus={data.feed.status}
+                  selectedEventId={effectiveEventId}
+                  onSelectEvent={setSelectedEventId}
+                />
+              </div>
+
+              <div className="space-y-5 min-w-0">
+                {selectedEvent ? (
+                  <EarthquakeEventPanel event={selectedEvent} />
+                ) : (
+                  <>
+                    <section className="bg-[#0D1828] border border-white/8 rounded-xl p-5" aria-label="No recent event selected">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Gauge size={14} className="text-amber-400" />
+                        <h2 className="text-sm font-semibold text-slate-200">No in-region event in the past 24 hours</h2>
                       </div>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        {data.feed.status === 'OFFLINE'
+                          ? 'The USGS past-day feed is temporarily unavailable. '
+                          : 'No M2.5+ earthquake was reported inside the India-region box in the past 24 hours. '}
+                        {data.history.largest
+                          ? 'The analysis panel below shows the largest event from the 30-day regional catalog instead.'
+                          : 'No 30-day catalog event is available to analyse either.'}
+                      </p>
+                    </section>
+                    {displayEvent && <EarthquakeEventPanel event={displayEvent} />}
+                  </>
+                )}
+                <EarthquakeHistoryPanel history={data.history} />
+              </div>
+            </div>
+
+            {/* Confidence + sources + methodology */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <section className="bg-[#0D1828] border border-white/8 rounded-xl overflow-hidden" aria-label="Data confidence">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/6">
+                  <ShieldAlert size={15} className="text-amber-400" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-200">Data confidence</h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">What the assessment is built on</p>
+                  </div>
+                  <span className="ml-auto font-mono text-sm font-bold text-amber-300">{data.confidence.score}/100</span>
+                </div>
+                <div className="p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] uppercase tracking-wider text-slate-500">Level</span>
+                    <span className="text-xs font-semibold text-slate-200">{data.confidence.label}</span>
+                  </div>
+                  <ul className="space-y-1.5 text-[11px] text-slate-400 leading-relaxed list-disc pl-4">
+                    {data.confidence.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                  {data.feed.dataTime && (
+                    <div className="rounded-lg border border-white/6 bg-[#132238] px-3 py-2 text-[10px] text-slate-500 leading-relaxed">
+                      USGS past-day snapshot generated {formatIstDateTime(data.feed.dataTime)}
+                      {data.feed.retrievedAt ? ` · retrieved ${formatIstDateTime(data.feed.retrievedAt)}` : ''}.
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="bg-[#0D1828] border border-white/8 rounded-xl overflow-hidden" aria-label="Data sources and provenance">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/6">
+                  <TrendingUp size={15} className="text-amber-400" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-200">Data sources &amp; provenance</h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Offline sources are reported as offline — never simulated</p>
+                  </div>
+                </div>
+                <ul className="divide-y divide-white/5">
+                  {data.sources.map((source) => (
+                    <li key={source.name} className="px-4 py-3 flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{evt.place}</p>
-                        <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-0.5">
-                          <span>Depth: {evt.depthKm} km</span>
-                          <span>·</span>
-                          <span>
-                            {evt.latitude.toFixed(2)}°, {evt.longitude.toFixed(2)}°
-                          </span>
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200 hover:text-amber-300 transition-colors"
+                        >
+                          {source.name}
+                          <ExternalLink size={11} aria-hidden />
+                        </a>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{source.product}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{source.note}</p>
+                      </div>
+                      <span className={`inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider flex-shrink-0 ${EARTHQUAKE_STATUS_STYLES[source.status]}`}>
+                        {source.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section className="bg-[#0D1828] border border-white/8 rounded-xl overflow-hidden" aria-label="Methodology">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/6">
+                  <BookOpen size={15} className="text-amber-400" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-200">Methodology &amp; weights</h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Transparent, configurable model — no hidden scoring</p>
+                  </div>
+                </div>
+                <div className="p-4 space-y-4">
+                  <div className="space-y-2">
+                    {Object.entries(data.methodology.weights).map(([key, weight]) => (
+                      <div key={key}>
+                        <div className="flex items-center justify-between text-[11px] mb-1">
+                          <span className="text-slate-300">{FACTOR_LABELS[key] ?? key}</span>
+                          <span className="font-mono text-slate-400">{Math.round(weight * 100)}%</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-white/6 overflow-hidden" aria-hidden>
+                          <div className="h-full rounded-full bg-amber-400" style={{ width: `${weight * 100}%` }} />
                         </div>
                       </div>
-                    </div>
-
-                    <div className="text-right flex-shrink-0 text-xs">
-                      <span className="text-slate-400 block font-mono">
-                        {new Date(evt.time).toLocaleTimeString('en-IN', { hour12: false })}
-                      </span>
-                      <span className="text-[10px] text-slate-500 block">
-                        {new Date(evt.time).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
-                      </span>
-                    </div>
+                    ))}
                   </div>
-                );
-              })
-            )}
-          </div>
-        </div>
 
-        {/* Right Column: Selected Event Inspector */}
-        <div className="space-y-5">
-          {selectedEvent ? (
-            <div className="bg-[#0D1828] border border-white/8 rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/6 pb-3">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Event Observation Details
-                </span>
-                <span className="text-xs font-mono text-slate-500">{selectedEvent.id}</span>
-              </div>
+                  <ul className="space-y-1.5 text-[11px] text-slate-400 leading-relaxed list-disc pl-4">
+                    {data.methodology.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
 
-              <div>
-                <div
-                  className={`inline-block px-3 py-1 rounded-lg text-lg font-bold font-mono border mb-2 ${getMagColor(
-                    selectedEvent.magnitude
-                  )}`}
-                >
-                  Magnitude {selectedEvent.magnitude.toFixed(1)}
+                  <div className="rounded-lg border border-white/6 bg-[#132238] px-3 py-2.5 text-[10px] text-slate-500 leading-relaxed space-y-1">
+                    <p>
+                      <span className="text-slate-400 font-semibold">Intensity:</span> {data.methodology.model.intensity}
+                    </p>
+                    <p>
+                      <span className="text-slate-400 font-semibold">Energy:</span> {data.methodology.model.energy}
+                    </p>
+                  </div>
                 </div>
-                <h3 className="text-sm font-bold text-white">{selectedEvent.place}</h3>
-                <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-                  <MapPin size={13} className="text-slate-500" />
-                  <span>
-                    Lat: {selectedEvent.latitude.toFixed(4)}°, Lng: {selectedEvent.longitude.toFixed(4)}°
-                  </span>
-                </p>
-              </div>
-
-              <div className="space-y-2 pt-2 text-xs border-t border-white/6">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Focal Depth</span>
-                  <span className="text-white font-mono font-semibold">{selectedEvent.depthKm} km</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Telemetry Source</span>
-                  <span className="text-slate-300">{selectedEvent.source}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Tsunami Advisory</span>
-                  <span className={selectedEvent.tsunami ? 'text-red-400 font-bold' : 'text-slate-400'}>
-                    {selectedEvent.tsunami ? 'TSUNAMI THREAT MONITORED' : 'No Tsunami Risk Recorded'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Timestamp</span>
-                  <span className="text-slate-300 font-mono">
-                    {new Date(selectedEvent.time).toISOString().replace('T', ' ').substring(0, 19)} UTC
-                  </span>
-                </div>
-              </div>
-
-              {/* Modeled Impact Estimation (Notice: Clearly labeled) */}
-              <div className="bg-[#132238] p-3.5 rounded-lg border border-white/6 space-y-2">
-                <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">
-                  Model-Estimated Intensity Buffer
-                </span>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Estimated perceptible shaking radius:{' '}
-                  <strong className="text-white">
-                    {Math.round(Math.pow(10, 0.43 * selectedEvent.magnitude))} km
-                  </strong>{' '}
-                  from epicenter based on Gutenberg-Richter attenuation curves.
-                </p>
-                <div className="text-[11px] text-slate-500 italic">
-                  * Algorithmic decision buffer for district EOC dispatch. Not an official earthquake intensity map.
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <a
-                  href={selectedEvent.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 border border-white/10 transition-colors"
-                >
-                  <span>View on USGS Official Repository</span>
-                  <ExternalLink size={13} />
-                </a>
-              </div>
+              </section>
             </div>
-          ) : (
-            <div className="bg-[#0D1828] border border-white/8 rounded-xl p-8 text-center text-xs text-slate-500">
-              Select an earthquake event from the list to view focal depth and attenuation radius.
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
     </div>
   );
