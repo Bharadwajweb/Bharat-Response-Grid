@@ -86,7 +86,7 @@ $$\text{DATA} \longrightarrow \text{RISK ANALYSIS} \longrightarrow \text{HAZARD 
 | :--- | :--- | :--- |
 | `/` | **Command Overview** | Centerpiece tactical map, live incident queue, agency readiness, active CAP banners |
 | `/decision-support` | **Decision Intelligence** | Core research engine: hazard kinematics, safe vectors, evacuation corridors, explainable reasoning |
-| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement, state/district drill-down, and a zoom-aware Cities & Towns reference layer (major metros, State/UT capitals, district headquarters) |
+| `/maps` | **Live GIS Command Map** | Multi-layer Leaflet GIS: Incidents, Threat buffers, Shelters, Teams, NDRF tracking, measurement, state/district drill-down, and a zoom-aware Cities & Towns reference layer (major metros, State/UT capitals, district headquarters) with approximate Census 2011 population labels for curated cities |
 | `/weather` | **Weather Intelligence** | Live Open-Meteo telemetry (temp, gusts, rain, hourly/7-day forecast) across 9 Indian hubs |
 | `/earthquakes` | **Earthquake Intelligence** | Observed USGS solutions screened against 46 reference cities with depth/energy analysis, explainable impact scoring and 30-day seismicity analytics — see `docs/EARTHQUAKE_INTELLIGENCE.md`. *No prediction claimed* |
 | `/flood` | **Flood Intelligence** | Explainable flood-risk scoring across 17 river corridors from Open-Meteo rainfall, GloFAS discharge, terrain, population and historical context — see `docs/FLOOD_INTELLIGENCE.md` |
@@ -150,6 +150,7 @@ npm run start
 
 - **Cartography**: © [OpenStreetMap](https://www.openstreetmap.org/) contributors (ODbL).
 - **Administrative Geography**: District registry from the Local Government Directory (LGD); district coordinates in `src/data/districtCentroids.json` are derived from curated reference cities and public district boundary geometry (GADM via `divya-akula/GeoJson-Data-India`). Districts created after that boundary snapshot fall back to their State/UT centre.
+- **City Populations**: Curated city population labels in `src/data/indiaCities.ts` are approximate Census 2011 urban agglomeration figures where published, otherwise city/town populations. They are planning references for map orientation, not live counts; district headquarters do not carry a population label.
 - **Atmospheric Data**: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - **Seismic Telemetry**: [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/) (Public Domain).
 - **Guidelines**: Compliant with NDMA National Disaster Management Guidelines and Sendai Framework Priority 4.

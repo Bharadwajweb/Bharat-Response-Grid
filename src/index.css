@@ -645,6 +645,21 @@
 .brg-gis .leaflet-tooltip.brg-city-tip::before {
   border-top-color: rgba(226, 232, 240, 0.28);
 }
+.brg-gis .brg-city-tip-row {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.brg-gis .brg-city-tip-pop {
+  color: #7dd3fc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
 
 /* ─── Custom toggle switch ─── */
 .toggle-switch {

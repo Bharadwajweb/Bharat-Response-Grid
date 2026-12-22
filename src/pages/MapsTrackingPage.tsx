@@ -41,7 +41,7 @@ import { brgSocket } from '../utils/socket';
 import type { Incident, Shelter, Team, Resource, Severity } from '../types';
 import { getAllStatesAndUTs, getDistrictsForState, getGeographyCoverageSummary } from '../data/indiaGeographyMaster';
 import { INDIA_COASTAL_HUBS } from '../data/indiaCoastalHubs';
-import { getAllIndiaCities, CITY_TIER_LABELS } from '../data/indiaCities';
+import { getAllIndiaCities, CITY_TIER_LABELS, formatCityPopulation } from '../data/indiaCities';
 import type { IndiaCity, CityTier } from '../data/indiaCities';
 import { filterIncidents, hasValidIncidentCoordinates, INCIDENT_SEVERITIES, INCIDENT_STATUSES } from '../data/incidentValidation';
 
@@ -265,7 +265,12 @@ const CitiesLayer: React.FC<CitiesLayerProps> = ({ cities, selectedCityId, onSel
               opacity={0.95}
               className="brg-city-tip"
             >
-              <span>{city.name}</span>
+              <span className="brg-city-tip-row">
+                <span className="brg-city-tip-name">{city.name}</span>{' '}
+                {city.population ? (
+                  <span className="brg-city-tip-pop">{formatCityPopulation(city.population)}</span>
+                ) : null}
+              </span>
             </Tooltip>
           </CircleMarker>
         );
@@ -804,7 +809,7 @@ export const MapsTrackingPage: React.FC = () => {
             <button
               type="button"
               aria-pressed={layerGroups.cities}
-              title="Reference points for major cities, State/UT capitals and district headquarters. More cities appear as you zoom in."
+              title="Reference points for major cities, State/UT capitals and district headquarters, labelled with approximate Census 2011 populations where available. More cities appear as you zoom in."
               onClick={() => toggleLayer('cities')}
               className={`w-full flex items-center justify-between px-2 py-1 rounded text-xs transition-colors ${
                 layerGroups.cities
@@ -1768,6 +1773,23 @@ const CityDetailPanel: React.FC<{
       {city.headquarters && city.headquarters !== city.name && (
         <p className="text-slate-300">Headquarters: <strong>{city.headquarters}</strong></p>
       )}
+      {city.population ? (
+        <div className="flex items-start gap-1.5 text-slate-300">
+          <Users size={12} className="mt-0.5 shrink-0 text-slate-500" />
+          <div>
+            <p>
+              Population: <strong className="font-mono text-slate-100">{city.population.toLocaleString('en-IN')}</strong>
+              <span className="ml-1 text-[11px] text-slate-400">({formatCityPopulation(city.population)})</span>
+            </p>
+            <p className="text-[10px] text-slate-500">Approx. Census 2011 urban agglomeration / city figure</p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5 text-slate-400">
+          <Users size={12} className="text-slate-500" />
+          <span>Population: not published in the LGD district registry</span>
+        </div>
+      )}
       <div className="text-[11px] font-mono text-slate-500">
         Coordinates: {city.coordinates[0].toFixed(4)}, {city.coordinates[1].toFixed(4)}
       </div>
@@ -1775,8 +1797,8 @@ const CityDetailPanel: React.FC<{
 
     <p className="text-[11px] text-slate-500 leading-relaxed">
       {city.tier === 'district'
-        ? 'District headquarters reference point from the LGD district registry. Not a live population or municipal boundary.'
-        : 'Curated reference point for map orientation. Not a live population or municipal boundary.'}
+        ? 'District headquarters reference point from the LGD district registry. No city population is carried for district headquarters; not a live count or municipal boundary.'
+        : 'Curated reference point for map orientation. The population label is an approximate Census 2011 figure, not a live count or municipal boundary.'}
     </p>
 
     <div className="flex flex-wrap gap-2">
